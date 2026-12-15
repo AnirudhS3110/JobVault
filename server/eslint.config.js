@@ -22,4 +22,30 @@ export default defineConfig([
       '@typescript-eslint/consistent-type-imports': 'error',
     },
   },
+  {
+    // docs/DECISIONS.md J3: the extraction worker never creates, reads or changes Jobs or
+    // Applications. Only the Jobs service creates a Job, when the user confirms a draft.
+    files: [
+      'src/workers/**/*.ts',
+      'src/modules/extraction/extraction.processor.ts',
+      'src/modules/extraction/extractors.ts',
+      'src/modules/extraction/extraction.data.ts',
+      'src/modules/extraction/gemini.*.ts',
+      'src/modules/extraction/page-fetcher*.ts',
+    ],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/modules/jobs/**', '**/modules/applications/**', '**/jobs/**', '**/applications/**'],
+              message: 'The extraction worker must not use Jobs or Applications (docs/DECISIONS.md J3).',
+            },
+          ],
+        },
+      ],
+    },
+  },
 ]);

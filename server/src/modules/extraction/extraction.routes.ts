@@ -1,0 +1,39 @@
+import { Router } from 'express';
+import { requireAuth } from '../../middlewares/require-auth.middleware.js';
+import { createExtractionHandlers } from './extraction.controller.js';
+import {
+  createExtractionService,
+  DEFAULT_EXTRACTION_LIMITS,
+  DEFAULT_STALE_AFTER_MS,
+  type ExtractionLimits,
+  type ExtractionQueue,
+} from './extraction.service.js';
+
+export interface ExtractionRouterOptions {
+  /** Absent or `null` means no Redis: submitting answers 503. */
+  queue?: ExtractionQueue | null;
+  limits?: ExtractionLimits;
+  extraRestrictedDomains?: readonly string[];
+  /** Tests only: see ExtractionServiceOptions. */
+  allowedPorts?: ReadonlySet<string>;
+  now?: () => Date;
+}
+
+export function createExtractionRouter(options: ExtractionRouterOptions = {}): Router {
+  const service = createExtractionService({
+    queue: options.queue ?? null,
+    limits: options.limits ?? DEFAULT_EXTRACTION_LIMITS,
+    extraRestrictedDomains: options.extraRestrictedDomains ?? [],
+    allowedPorts: options.allowedPorts,
+    staleAfterMs: DEFAULT_STALE_AFTER_MS,
+    now: options.now ?? (() => new Date()),
+  });
+  const handlers = createExtractionHandlers(service);
+
+  const router = Router();
+  router.use(requireAuth);
+  router.post('/', handlers.submit);
+  router.get('/:id', handlers.get);
+  router.post('/:id/confirm', handlers.confirm);
+  return router;
+}

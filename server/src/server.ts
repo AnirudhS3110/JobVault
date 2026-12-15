@@ -3,18 +3,36 @@ import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { env } from './config/env.js';
 import { Application } from './modules/applications/application.model.js';
+import { ExtractionTask } from './modules/extraction/extraction.model.js';
+import { createExtractionProducer, type ExtractionProducer } from './modules/extraction/extraction.queue.js';
 import { Job } from './modules/jobs/job.model.js';
 
 let server: Server | undefined;
+let extractionProducer: ExtractionProducer | undefined;
 
 async function start(): Promise<void> {
   await connectDatabase(env.MONGODB_URI);
   console.log('Connected to MongoDB');
 
   // Build indexes before serving traffic so the first requests never run unindexed.
-  await Promise.all([Job.init(), Application.init()]);
+  await Promise.all([Job.init(), Application.init(), ExtractionTask.init()]);
 
-  const app = createApp();
+  // Without Redis the API still runs; only URL extraction answers 503.
+  extractionProducer = env.REDIS_URL ? createExtractionProducer(env.REDIS_URL) : undefined;
+  if (!extractionProducer) {
+    console.warn('REDIS_URL is not set: URL extraction is disabled');
+  }
+
+  const app = createApp({
+    extraction: {
+      queue: extractionProducer ?? null,
+      limits: {
+        maxActivePerUser: env.EXTRACTION_MAX_ACTIVE_PER_USER,
+        maxTasksPerUserPerDay: env.EXTRACTION_MAX_TASKS_PER_USER_PER_DAY,
+      },
+      extraRestrictedDomains: env.EXTRACTION_BLOCKED_DOMAINS,
+    },
+  });
   server = app.listen(env.PORT, () => {
     console.log(`JobVault API listening on port ${env.PORT} (${env.NODE_ENV})`);
   });
@@ -32,6 +50,7 @@ async function shutdown(signal: string): Promise<void> {
         httpServer.close((err) => (err ? reject(err) : resolve()));
       });
     }
+    await extractionProducer?.close();
     await disconnectDatabase();
     process.exit(0);
   } catch (err) {

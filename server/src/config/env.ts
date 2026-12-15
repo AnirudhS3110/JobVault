@@ -1,5 +1,13 @@
 import 'dotenv/config';
 import { z } from 'zod';
+import { blockedDomainsField } from './env-fields.js';
+
+// Optional for the API: without Redis everything works except URL extraction, which answers
+// 503. The value can contain a password, so it is never echoed in an error message.
+const redisUrl = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z.url({ protocol: /^rediss?$/, error: 'must be a redis:// or rediss:// URL' }).optional(),
+);
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
@@ -10,6 +18,10 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().min(1),
   GOOGLE_CLIENT_SECRET: z.string().min(1),
   GOOGLE_CALLBACK_URL: z.url().default('http://localhost:5000/api/auth/google/callback'),
+  REDIS_URL: redisUrl,
+  EXTRACTION_BLOCKED_DOMAINS: blockedDomainsField,
+  EXTRACTION_MAX_ACTIVE_PER_USER: z.coerce.number().int().min(1).max(10).default(2),
+  EXTRACTION_MAX_TASKS_PER_USER_PER_DAY: z.coerce.number().int().min(1).max(200).default(20),
 });
 
 export type Env = z.infer<typeof envSchema>;

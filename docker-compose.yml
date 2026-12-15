@@ -1,0 +1,37 @@
+# Local development services for JobVault. No secrets belong in this file.
+#
+#   docker compose up -d redis     start Redis
+#   docker compose down            stop it (data stays in the named volume)
+#   docker compose down -v         stop it and delete the stored queue data
+#
+# Local connection string: REDIS_URL=redis://localhost:6379
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: jobvault-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      # Persist the queue to disk so queued extraction tasks survive a restart.
+      - --appendonly
+      - "yes"
+      # BullMQ requires noeviction: Redis must refuse writes when full, never drop queue data.
+      - --maxmemory-policy
+      - noeviction
+      - --maxmemory
+      - 256mb
+    ports:
+      # Loopback only: Redis has no password in development, so it must not be reachable
+      # from other machines on the network.
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - jobvault-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  jobvault-redis-data:

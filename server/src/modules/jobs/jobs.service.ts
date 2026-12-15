@@ -176,8 +176,20 @@ async function listJobs(
 
 // --- queries -----------------------------------------------------------------------------------
 
-export async function createJob(userId: string, input: CreateJobInput): Promise<JobView> {
-  const job = await Job.create({ ...input, createdBy: userId });
+/**
+ * `options.id` lets a caller that must be idempotent (confirming an extraction) choose the id up
+ * front: creating the same id twice fails with a duplicate-key error instead of a second Job.
+ */
+export async function createJob(
+  userId: string,
+  input: CreateJobInput,
+  options: { id?: Types.ObjectId } = {},
+): Promise<JobView> {
+  const job = await Job.create({
+    ...input,
+    createdBy: userId,
+    ...(options.id && { _id: options.id }),
+  });
   return toDetailView(job.toObject<LeanJob>(), userId);
 }
 

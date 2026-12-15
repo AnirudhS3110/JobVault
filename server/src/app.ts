@@ -10,10 +10,15 @@ import { applicationsRouter } from './modules/applications/applications.routes.j
 import { configurePassport } from './modules/auth/auth.passport.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
+import { createExtractionRouter, type ExtractionRouterOptions } from './modules/extraction/extraction.routes.js';
 import { jobsRouter } from './modules/jobs/jobs.routes.js';
 
+export interface AppOptions {
+  extraction?: ExtractionRouterOptions;
+}
+
 /** Builds the Express app. Requires an established Mongoose connection (session store). */
-export function createApp(): Express {
+export function createApp(options: AppOptions = {}): Express {
   const app = express();
 
   app.disable('x-powered-by');
@@ -36,6 +41,7 @@ export function createApp(): Express {
   app.use('/api/auth', authRouter);
   app.use('/api/jobs', jobsRouter);
   app.use('/api/applications', applicationsRouter);
+  app.use('/api/extractions', createExtractionRouter(options.extraction));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

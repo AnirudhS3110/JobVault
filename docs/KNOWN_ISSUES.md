@@ -261,13 +261,25 @@ Limitations and unverified assumptions (`docs/DECISIONS.md` section J). Items th
 ### Frontend Stage 5 (Explore Jobs, 2026-12-16)
 
 - **Not verified:** the real backend and Atlas (everything ran against MSW and a throwaway stub); how the server's search matches real data; real Google profile pictures (the https-only rule has no test: jsdom never loads the image); screen readers; other browsers; real devices; the dark and 820 px layouts of Explore were checked for overflow only, not looked at; several taken screenshots (search, no match, markup, long title) were not looked at. Details: `docs/PROJECT_STATUS.md` section 13.
-- **Un-saving a job that is still "Saved" but has notes asks nothing** (`docs/DECISIONS.md` Q5): Explore does not know about notes, and removal deletes them for good. A "Saved" job can only have notes if the user added them in the tracker (Stage 6), so this gap opens with Stage 6; Stage 6 should decide whether the list needs a notes indicator or whether un-saving belongs to the tracker only.
-- **"Back to Explore" drops the search and page** (it links to `/explore`); the browser's back button keeps them.
+- **(Resolved in Stage 6, `docs/DECISIONS.md` R3: un-saving now always asks.) Un-saving a job that is still "Saved" but has notes asks nothing** (`docs/DECISIONS.md` Q5): Explore does not know about notes, and removal deletes them for good. A "Saved" job can only have notes if the user added them in the tracker (Stage 6), so this gap opens with Stage 6; Stage 6 should decide whether the list needs a notes indicator or whether un-saving belongs to the tracker only.
+- **(Resolved in Stage 6, R10: the back link keeps them.) "Back to Explore" drops the search and page** (it links to `/explore`); the browser's back button keeps them.
 - **The sidebar does not mark "Explore" as current on a job page** (it matches one path).
-- **No "Open in tracker" link** until Stage 6 adds the route.
+- **(Resolved in Stage 6, R10.) No "Open in tracker" link** until Stage 6 adds the route.
 - **The OneDrive copy fails in place** (8 of 22 test files at the start of the session; section 2.1, `docs/DECISIONS.md` Q11). Checks ran from a scratch copy; moving the repository out of OneDrive is the user's call.
 - **A save from another tab or device is only seen after the 30 s cache expires or a refetch** (no live updates in V1).
 - **Bundle** 717 kB (Vite warns above 500 kB); code splitting is Stage 9. **`fetchDashboard` still has its own response check** instead of `parseResponse` (not changed to avoid touching Stage 4).
+
+### Frontend Stage 6 (Bookmarks and Application Tracker, 2026-12-16)
+
+- **Not verified:** the real backend and Atlas (every response comes from MSW or a throwaway stub that follows `docs/API.md` and the server source I read once); real Google sign-in; **real touch devices** (a touch emulation in Chromium was used: grip hidden, menu by tap); **screen readers**, including the drag announcements (only the announcement text was read from the live region); browsers other than Chromium; Safari's date input; behaviour with hundreds of records in one lane beyond the 101-card test; very slow networks. About half the screenshots taken were not looked at (list in `docs/PROJECT_STATUS.md` section 13).
+- **Dragging to a far lane is imprecise:** the board autoscrolls near its edge and the default pace is quick even at acceleration 4. Reachable (checked: Rejected), but the menu or the keyboard is the precise way. Not tuned further.
+- **Touch users cannot drag** by design (the grip is hidden on touch screens so swiping scrolls the board); they use the card menu.
+- **No live updates:** a change made in another tab or device shows after the 30 s cache expires or after any change here. A move of a card that was removed elsewhere says so and drops it.
+- **A lane of more than 100 cards** loads 100 at a time; a very long lane is a long page (no virtualisation).
+- **The applied date is read in UTC** like every date in the app; a person far from UTC who sets "today" late in the evening sees the same calendar day they typed, but the server stamps the first Applied move at its own "now" in UTC.
+- **The sidebar does not mark Tracker or Explore on `/jobs/:id`** (a job page can be reached from both).
+- **The OneDrive copy still cannot run the tests or the build in place** (15 of 31 files failed at the start of this session, section 2.1).
+- **Bundle** 828 kB (Vite warns above 500 kB); code splitting is Stage 9.
 
 ## 5. Pending configuration (needs the user)
 

@@ -1,8 +1,8 @@
 # JobVault — Project Status (Handoff)
 
-Last verified: 2026-12-15, by reading the source tree, `package.json`, the configuration files and `git log`, and by running typecheck, lint, build and the test suite, on branch `main` at HEAD `7dcbc6a docs: document applications module`. This file and the other documents updated in the final documentation audit are uncommitted until the user asks for a commit (run `git status`).
+Last verified: 2026-12-15, by reading the source tree, `package.json`, the configuration files and `git log`, and by running typecheck, lint, build and the test suite, on branch `main` at HEAD `7dcbc6a docs: document applications module` (the first lines of section 2 and 13 were refreshed later the same day at HEAD `6fc1b00`, see the update below). This file and the other documents updated in the final documentation audit are uncommitted until the user asks for a commit (run `git status`).
 
-**Update (2026-12-15, later): the extraction milestone (priority 5) has been implemented but is NOT committed.** Sections 3.5 and 13 describe it and how it was verified; the rest of this file still describes HEAD `7dcbc6a` unless it says otherwise.
+**Update (2026-12-15, latest): the extraction milestone was committed as `a63f312 feat: implement URL extraction` and `6fc1b00 docs: document extraction` (no trailer, nothing pushed). Priority 6 stage A (the dashboard) has since been added on top of `6fc1b00` and is NOT committed; section 3.6 and the first block of section 13 describe it.** Earlier in the same day the extraction milestone had been implemented but not committed: Sections 3.5 and 13 describe it and how it was verified; the rest of this file still describes HEAD `7dcbc6a` unless it says otherwise.
 
 Read this together with `CLAUDE.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, `docs/API.md`, `docs/DECISIONS.md` and `docs/KNOWN_ISSUES.md`. `CLAUDE.md` and the four product documents remain the source of truth; this file records what is actually built and what to do next.
 
@@ -18,8 +18,8 @@ Backend-first development order (from `CLAUDE.md`, "Current Development Priority
 | 2 | Google authentication | **Done in code and tests.** Real Google sign-in has never been run | `7685d6d`, `e574ca9` |
 | 3 | Job management | **Done in code and tests.** Never run against Atlas or after a real sign-in | `3e9fb1b`, `b79d738` |
 | 4 | Bookmarks and application tracking | **Done in code and tests.** Never run against Atlas or after a real sign-in | `9eb7bde`, `7dcbc6a` |
-| 5 | Background extraction worker | **Implemented, uncommitted** (section 3.5). Verified by the default suite and by opt-in integration runs against real Redis, Chromium and Gemini; never run against Atlas or a deployed host | |
-| 6 | Dashboard and testing | Not started | |
+| 5 | Background extraction worker | **Done and committed** (section 3.5). Verified by the default suite and by opt-in integration runs against real Redis, Chromium and Gemini; never run against Atlas or a deployed host | `a63f312`, `6fc1b00` |
+| 6 | Dashboard and testing | **In progress.** Stage A (dashboard, section 3.6) implemented, **uncommitted**. Stages B (coverage gaps and coverage tool), C (start-up and shutdown tests) and D (flaky-test investigation) not started; plan in `docs/DECISIONS.md` K4 | |
 | 7 | Frontend implementation | Not started | |
 
 Working rules from `CLAUDE.md`: explain a plan before significant changes, implement incrementally, wait for approval before each major feature, add tests, report verification honestly, do not modify unrelated files, use conventional commits, never claim something works unless verified.
@@ -48,9 +48,9 @@ b79d738 docs: document jobs module
 - `9eb7bde`: the Applications module (19 files): `server/src/modules/applications/` (5 source and 4 test files), the Jobs changes (`deletionReason`, `DELETE ?reason=`, the `application` summary, `resolveTrackedJobs`, the shared date schema, tests) and the integration edits to `app.ts` and `server.ts`.
 - `7dcbc6a`: documentation for the Applications module, together with the documentation refresh that had been left uncommitted after `b79d738`.
 - Commits from `7685d6d` onward have no `Co-Authored-By` trailer, at the user's request (`c614766`, `64bc4d0`, `ffafe34` do).
-- **Nothing has been pushed.** `origin` is the user's GitHub repository (`AnirudhS3110/JobVault`), still at `d497706`; local `main` is ahead of it by 9 commits at HEAD `7dcbc6a`. The assistant has never pushed; pushing is the user's decision.
+- **Nothing has been pushed.** `origin` is the user's GitHub repository (`AnirudhS3110/JobVault`), still at `d497706`; local `main` is ahead of it by 11 commits at HEAD `6fc1b00` (it was 9 at `7dcbc6a`; extraction added `a63f312` and `6fc1b00`). The assistant has never pushed; pushing is the user's decision.
 
-**Uncommitted work (2026-12-15):** everything in section 3.5 (new `server/src/modules/extraction/`, `server/src/workers/`, `docker-compose.yml`, config and test helpers) plus edits to `app.ts`, `server.ts`, `jobs.service.ts`, `env.ts`, `package.json`/lock, `eslint.config.js`, `vitest.config.ts`, `.env.example` and the docs. Nothing was committed or pushed; suggested commits: `feat: implement URL extraction` (code) and `docs: document extraction` (docs).
+**Committed on 2026-12-15 at the user's request:** `a63f312 feat: implement URL extraction` (everything in section 3.5: `server/src/modules/extraction/`, `server/src/workers/`, `docker-compose.yml`, config and test helpers, and edits to `app.ts`, `server.ts`, `jobs.service.ts`, `env.ts`, `package.json`/lock, `eslint.config.js`, `vitest.config.ts`, `.env.example`) and `6fc1b00 docs: document extraction`. Files were staged by explicit path after a scan for key-shaped strings (none; the `.env.example` key line is the placeholder; `server/.env` is git-ignored). **Uncommitted now:** priority 6 stage A: new `server/src/modules/dashboard/` (service, controller, routes and two test files), the `app.ts` mount, and the documentation updates for it. Suggested commits: `feat: implement dashboard statistics` and `docs: document dashboard`.
 
 `server/.env` did not exist at the time of the earlier audit. The user created it later on 2026-12-15 and put the Gemini key in it. The assistant never created or edited it and never printed its contents; it only ran programs (the opt-in Gemini test, a worker smoke test and one real-page extraction) that load it. It is git-ignored together with `server/dist`, `server/node_modules` and `server/coverage` (`server/.gitignore`) and does not appear in `git status`. There is no `.gitattributes`: the working tree uses CRLF while the repository stores LF, so git prints LF→CRLF warnings on Windows; this is harmless.
 
@@ -84,7 +84,11 @@ What exists:
 - **Extraction:** JSON-LD `JobPosting` (location, employment type, salary, experience, deadline, skills), headings, `og:` and meta tags, visible text; CAPTCHA/login-wall detection; Gemini client with a configurable model chain (`GEMINI_MODEL_PRIMARY`, `GEMINI_MODEL_FALLBACK`), error handling by class, call/time bounds, grounding of every value in the page text, merge that only fills gaps and never writes the description.
 - **Worker** (`src/workers/`): `extraction.worker.ts` (entry; `npm run dev:worker` / `npm run start:worker`), `extraction.runtime.ts` (BullMQ Worker: concurrency, 10 jobs/minute limiter, 2 attempts for transient faults only), `config/worker-env.ts` (needs only MongoDB and Redis URLs, never Google or session variables). ESLint forbids the worker files from importing the Jobs or Applications modules, and a test asserts that processing leaves `jobs` and `applications` empty.
 - **Infrastructure:** `docker-compose.yml` (Redis 7, AOF persistence, `noeviction`, 256 MB cap, loopback port) and `vitest.integration.config.ts`.
-- **Not done:** no frontend or dashboard; no commit; no deployment configuration for the worker; see `docs/KNOWN_ISSUES.md` §3 "Extraction" for limits.
+- **Not done:** no frontend; no deployment configuration for the worker; see `docs/KNOWN_ISSUES.md` §3 "Extraction" for limits.
+
+### 3.6 Dashboard (priority 6, stage A; implemented 2026-12-15, **uncommitted**)
+
+`GET /api/dashboard` (session): the caller's `counts` (`saved`, `applications`, `interviews`, `jobsContributed`) and `applicationsByStatus` (all seven statuses, zero-filled). Contract: `docs/API.md` "Dashboard"; decisions: `docs/DECISIONS.md` K1-K3. Definitions chosen by the user: `saved` = status `SAVED`; `applications` = every status except `SAVED`; `interviews` = status `INTERVIEW` now (no history exists); `jobsContributed` = own non-deleted jobs of both visibilities; applications whose job is hidden or removed still count. Implementation: `modules/dashboard/dashboard.service.ts` (one `$group` aggregation on the caller's applications, with `userId` cast to an `ObjectId` by hand, and one `Job.countDocuments`, in parallel), a thin controller that takes the user from `req.user`, routes behind `requireAuth`, mounted in `app.ts`. No new collection or index. Tests: `dashboard.service.test.ts` 9 and `dashboard.routes.test.ts` 9. Two mutation checks were run (dropping the `userId` match made 4 tests fail; dropping `deletedAt: null` from the contributed count made 2 fail); the file was restored byte for byte.
 
 ## 4. Current backend directory structure
 
@@ -154,7 +158,7 @@ server/
       app-error.ts             AppError(statusCode, code, message, details?)
 ```
 
-Added by the extraction milestone (uncommitted, not shown in the tree above): `modules/extraction/` (model, validation, messages, service, controller, routes, queue producer, processor, extractors, Gemini client/transport/config, URL guard, IP classifier, guarded DNS/HTTP/proxy, robots parser/service, page fetcher, Redis connection helper, and a test file for each), `workers/` (entry, runtime, end-to-end integration test), `config/worker-env.ts`, `config/env-fields.ts`, `utils/redact.ts`, `test/fixture-server.ts`, `test/service-available.ts`, plus `docker-compose.yml` at the repository root. Not present yet (planned in `docs/ARCHITECTURE.md` §4): `modules/dashboard`. Empty placeholder folders are deliberately not created. There is no repository layer: the Jobs and Applications services query their models directly (`docs/DECISIONS.md` H9).
+Added by the extraction milestone (committed in `a63f312`, not shown in the tree above): `modules/extraction/` (model, validation, messages, service, controller, routes, queue producer, processor, extractors, Gemini client/transport/config, URL guard, IP classifier, guarded DNS/HTTP/proxy, robots parser/service, page fetcher, Redis connection helper, and a test file for each), `workers/` (entry, runtime, end-to-end integration test), `config/worker-env.ts`, `config/env-fields.ts`, `utils/redact.ts`, `test/fixture-server.ts`, `test/service-available.ts`, plus `docker-compose.yml` at the repository root. Added by priority 6 stage A (uncommitted): `modules/dashboard/` (`dashboard.service.ts`, `dashboard.controller.ts`, `dashboard.routes.ts`, `dashboard.service.test.ts`, `dashboard.routes.test.ts`). Empty placeholder folders are deliberately not created. There is no repository layer: the Jobs and Applications services query their models directly (`docs/DECISIONS.md` H9).
 
 ## 5. Implemented API endpoints
 
@@ -180,6 +184,7 @@ Full contracts (bodies, queries, errors) are in `docs/API.md`. All JSON response
 | DELETE | `/api/applications/:id` | owner | Hard delete, any status. 200 `{ deleted: true }` |
 | POST | `/api/extractions` | session | Body `{ url }`. 202 new task; 200 existing unfinished task for the same URL; 400 `VALIDATION_ERROR`/`URL_NOT_ALLOWED`; 422 `SITE_RESTRICTED` (LinkedIn etc., no task created); 429 `EXTRACTION_LIMIT_REACHED`; 503 `EXTRACTION_UNAVAILABLE` |
 | GET | `/api/extractions/:id` | owner | The task (status, stage, draft, error). 404 if missing, expired or not yours |
+| GET | `/api/dashboard` | session | `{ counts: { saved, applications, interviews, jobsContributed }, applicationsByStatus }` derived from the caller's own records; hidden or removed tracked jobs still count |
 | POST | `/api/extractions/:id/confirm` | owner | Reviewed fields with `title`, `company`, `visibility` required, no `sourceUrl`. 201 creates the Job; 200 repeat; 409 `EXTRACTION_NOT_COMPLETED` / `EXTRACTION_ALREADY_CONFIRMED` |
 
 Job objects carry `createdBy: { name, profilePicture }`, `isOwner` and `application: { id, status } | null` (the caller's own record); never `deletedAt`, `deletionReason`, the creator's id, email or Google id. Application objects never contain the user id.
@@ -324,7 +329,20 @@ Tests set non-secret placeholder values themselves in `server/src/test/setup-env
 
 ## 13. Test coverage and latest verification
 
-### Latest verification: extraction milestone, 2026-12-15 (uncommitted work on top of HEAD `7dcbc6a`)
+### Latest verification: priority 6 stage A (dashboard), 2026-12-15 (uncommitted work on top of HEAD `6fc1b00`)
+
+Run from `server/`:
+
+| Command | Result |
+|---|---|
+| Start of session, before any change: `npm run typecheck`, `npm run lint`, `npm test` | exit 0 each; **32 files, 840 tests passed** (6.0 s) |
+| After stage A: `npm run typecheck`, `npm run lint`, `npm run build` | all exit 0 |
+| After stage A: `npm test`, three consecutive runs | run 1 **exit 1**: 34 files, **858 tests passed**, but `Errors  2 errors` (failure mode C, two `MongoClientClosedError` attributed to `src/app.test.ts`; logged in `docs/KNOWN_ISSUES.md` §2.1); runs 2 and 3 exit 0, 34 files, 858 tests. No code changed in response |
+| `npm run test:integration` | **Not run in this stage.** Stage A touches neither Redis, Chromium nor Gemini; the opt-in suites have not been re-run since the extraction milestone. They will be run once at the end of the milestone |
+
+The 18 new tests are the dashboard service (9) and route (9) tests. Nothing was run against Atlas, real Google sign-in or a real worker.
+
+### Earlier verification: extraction milestone, 2026-12-15 (then uncommitted on top of HEAD `7dcbc6a`; since committed as `a63f312` and `6fc1b00`)
 
 Run from `server/`:
 
@@ -372,22 +390,22 @@ What they cover:
 
 ## 14. What has NOT been implemented
 
-- Extraction is implemented (section 3.5) but uncommitted and not deployed; there is no hosting setup for the worker (Dockerfile, process manager), no metrics, and no admin view of the queue.
-- Dashboard statistics.
+- Extraction is implemented and committed (section 3.5) but not deployed; there is no hosting setup for the worker (Dockerfile, process manager), no metrics, and no admin view of the queue.
+- Priority 6 stages B-D: coverage tool and the coverage gaps, start-up and shutdown tests (with a small `server.ts` refactor), and the flaky-test investigation (`docs/DECISIONS.md` K4). Dashboard statistics are implemented (section 3.6).
 - Frontend: auth UI, API client, anything under `client/` beyond the Vite template.
 - Application features beyond the V1 model: dates other than `appliedAt`, reminders, a history of status changes.
 - User profile editing (only `GET /api/auth/me` exists); account deletion; session listing.
 - Rate limiting; CSRF tokens (relies on `SameSite=Lax` and `POST` logout); notifications.
 - Deployment configuration (Docker, Vercel, backend host); CI; `.gitattributes`.
 - Duplicate-job detection, job restore, purge of soft-deleted jobs, moderation or reporting.
-- An API contract for the dashboard (`docs/API.md` documents health, auth, jobs, applications and extraction).
+- (The API contract for the dashboard now exists: `docs/API.md` "Dashboard".)
 
 ## 15. Next steps
 
 **Before anything new:**
-1. Review and commit the extraction work if you are happy with it (the assistant does not commit unless asked). Suggested: `feat: implement URL extraction` for the code and `docs: document extraction` for the docs. Nothing has been pushed.
+1. ~~Commit the extraction work~~ done (`a63f312`, `6fc1b00`). Review and commit the dashboard (stage A) when you are happy with it (the assistant commits only when asked). Nothing has been pushed.
 2. **Rotate the Gemini key.** It was pasted into the tracked `server/.env.example` and appeared in the chat on 2026-12-15. It never reached a commit and the file is back to a placeholder, but treat it as exposed. Before any commit, check the staged diff for key-shaped strings; never `git add -A` blindly.
 3. Check model availability and quotas in your own Google AI Studio project. The primary model was intermittently overloaded in the first runs.
 4. Running it locally: `docker compose up -d redis` (repository root), then in `server/`: `npm run dev` (API) and `npm run dev:worker` (worker). Both need `server/.env`.
 
-**Next milestone (priority 6 in `CLAUDE.md`): dashboard and testing.** As always: read the docs, verify the repository, present a plan and wait for approval before coding. Open questions for that plan are in `docs/KNOWN_ISSUES.md` §3 (the dashboard-count question). Other open items touching it: no global rate limiting, the intermittent Vitest failures (§2.1), and hosting for the worker (needs Chromium, Redis and MongoDB access).
+**Current milestone (priority 6 in `CLAUDE.md`): dashboard and testing.** Stage A (dashboard) is implemented and awaiting review; next, with approval between stages: B (coverage gaps and `@vitest/coverage-v8`, one new dev dependency to confirm), C (start-up and shutdown tests; the `server.ts` diff is shown before it is applied), D (flaky-test investigation: baseline of 20 runs first, no code change until a result points somewhere). The dashboard-count question was answered (`docs/DECISIONS.md` K1-K2). Other open items touching it: no global rate limiting, the intermittent Vitest failures (§2.1), and hosting for the worker (needs Chromium, Redis and MongoDB access).

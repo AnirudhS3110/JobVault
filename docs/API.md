@@ -56,7 +56,7 @@ Feature modules may add their own codes; they are documented with the endpoints 
 
 ## 2. Endpoints
 
-Index of everything implemented (all paths are under `/api`; "session" means a signed-in user, otherwise `401 UNAUTHORIZED`). The extraction endpoints are documented in their own section below. Dashboard endpoints do not exist yet.
+Index of everything implemented (all paths are under `/api`; "session" means a signed-in user, otherwise `401 UNAUTHORIZED`). The extraction endpoints are documented in their own section below. The dashboard endpoint is documented in its own section at the end.
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
@@ -79,6 +79,7 @@ Index of everything implemented (all paths are under `/api`; "session" means a s
 | POST | `/extractions` | session | Start extracting a job page (202; 200 if one is already running for that URL) |
 | GET | `/extractions/:id` | session, owner | Poll an extraction task |
 | POST | `/extractions/:id/confirm` | session, owner | Save the reviewed draft as a job (201; 200 on repeat) |
+| GET | `/dashboard` | session | The caller's summary numbers |
 
 ### Health
 
@@ -394,4 +395,33 @@ The user's explicit confirmation. Body: the reviewed job fields, using the same 
 
 Errors: `400 VALIDATION_ERROR`; `404 NOT_FOUND` (missing, expired or not the caller's); `409 EXTRACTION_NOT_COMPLETED` (still queued, processing or failed); `409 EXTRACTION_ALREADY_CONFIRMED` (the confirmed job has since been deleted).
 
-Endpoints for the dashboard will be documented here when that module is implemented.
+### Dashboard
+
+#### `GET /api/dashboard`
+
+The caller's own summary numbers (`docs/PRD.md` §3.8). Requires a session (`401 UNAUTHORIZED` otherwise). It takes no parameters: the user always comes from the session, and anything sent in the query string is ignored. Nothing is stored; every number is counted from the caller's records when the request arrives, so it always agrees with `GET /api/applications` and `GET /api/jobs/mine`.
+
+```json
+{
+  "success": true,
+  "data": {
+    "counts": { "saved": 3, "applications": 5, "interviews": 1, "jobsContributed": 2 },
+    "applicationsByStatus": {
+      "SAVED": 3, "APPLIED": 2, "ASSESSMENT": 0, "INTERVIEW": 1,
+      "OFFER": 1, "REJECTED": 1, "WITHDRAWN": 0
+    }
+  }
+}
+```
+
+Definitions (`docs/DECISIONS.md` section K):
+
+| Field | Meaning |
+|---|---|
+| `counts.saved` | The caller's applications whose status is `SAVED` |
+| `counts.applications` | Every application of the caller except `SAVED` (that is, `APPLIED`, `ASSESSMENT`, `INTERVIEW`, `OFFER`, `REJECTED`, `WITHDRAWN`). `saved + applications` is the total number of tracker cards |
+| `counts.interviews` | Applications whose status is `INTERVIEW` **right now**. No status history is kept, so a card that moved on to `OFFER` or `REJECTED` is no longer counted |
+| `counts.jobsContributed` | The caller's jobs that are not deleted, `PUBLIC` and `PRIVATE` alike (the same set as `GET /api/jobs/mine`) |
+| `applicationsByStatus` | One count for each of the seven statuses; a status with no cards is `0` |
+
+An application whose job the poster has since hidden (`HIDDEN_BY_POSTER`) or removed (`REMOVED`) **still counts**, because its card is still on the tracker. The response contains only these numbers: no ids, emails or job content. Only `GET` is routed; other methods get `404 NOT_FOUND`.

@@ -409,3 +409,26 @@ These decisions were agreed before any extraction code was written, so the imple
 - **Test-only knobs:** `allowedPorts` (API router and processor) and the proxy/robots DNS policy exist only so integration tests can use a local fixture server; production code never sets them. `selfsigned` is a dev dependency for throw-away test certificates.
 - **Accepted small race:** the per-user active/daily limit check is not atomic with task creation, so two simultaneous submissions can exceed a limit by one.
 - **Failure text:** every failed task carries one of a fixed set of sentences (`extraction.messages.ts`); raw errors, URLs and queue or driver messages are never stored or returned.
+
+---
+
+## K. Dashboard and testing milestone (priority 6)
+
+### K1. Dashboard counts include applications whose job was hidden or removed
+- **Source:** User (2026-12-15, planning; chosen over "count only available jobs" and "count all plus an unavailable figure").
+- **Detail:** every application the caller owns is counted, whatever its job's `availability` (`HIDDEN_BY_POSTER`, `REMOVED`, even a job document that no longer exists). The dashboard therefore always agrees with the cards on the tracker (`GET /api/applications`, whose cards for those jobs stay with `job: null`).
+- **Reason (as presented):** one query on the `applications` collection with no join to `jobs`, no job content is read, and the numbers cannot disagree with the board. Cost: a user who tracked a job its poster withdrew still sees it in their totals until they delete the card. This closes the open question in `docs/KNOWN_ISSUES.md` §3.
+
+### K2. Definitions of the four PRD numbers
+- **Source:** User (chose them over "active pipeline only" and "APPLIED status only"); response shape, endpoint and the contributed-jobs rule Assistant.
+- **Detail:** `saved` = applications with status `SAVED`; `applications` = every status **except** `SAVED`; `interviews` = status `INTERVIEW` **now**; `jobsContributed` = the caller's non-deleted jobs, both visibilities (the My Contributions set; deleted jobs excluded). `saved + applications` = total records.
+- **Known limit:** no status history exists (`docs/DATABASE.md` §3), so `interviews` is a snapshot, not "ever interviewed": a card moved on to `OFFER`, `REJECTED` or `WITHDRAWN` leaves the count. A real "interviews so far" figure needs a history of status changes, which V1 does not keep.
+
+### K3. One endpoint, derived on every request
+- **Source:** Assistant (approved plan).
+- **Detail:** `GET /api/dashboard` returns `counts` plus the full per-status breakdown (`applicationsByStatus`, all seven statuses, zero-filled), taken from one `$group` aggregation on the caller's applications and one `countDocuments` on jobs, run in parallel. No parameters (the user comes from the session), nothing stored or cached, no new collection or index (the existing indexes start with `userId` / `createdBy`). The two reads are not one snapshot; a change between them can show for one request. The aggregation casts `userId` to an `ObjectId` by hand because `aggregate()` does not cast. Module: `server/src/modules/dashboard/` (service, controller, routes; no validation file because there is no input).
+- **Reason:** `docs/PRD.md` §3.8 and `docs/DATABASE.md` §6 require counts from the actual records; the breakdown costs nothing extra and spares the frontend from fetching the whole tracker to draw a board header.
+
+### K4. Testing scope of this milestone
+- **Source:** User (2026-12-15).
+- **Detail:** in scope: dashboard tests, start-up and shutdown checks (with a small `server.ts` refactor shown to the user before it is applied), the coverage gaps listed in `docs/KNOWN_ISSUES.md` §2.3 plus a coverage tool, and the investigation of the intermittent Vitest failures (§2.1). **Not** in scope: global rate limiting. Delivered stage by stage with approval between stages; the extraction work was committed first (`a63f312`, `6fc1b00`).

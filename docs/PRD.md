@@ -129,6 +129,8 @@ Display useful summary information:
 
 Statistics must be derived from actual records.
 
+As built (clarification of the four numbers; the requirement above is unchanged, see `docs/DECISIONS.md` K1-K2): saved = applications with status SAVED; applications = every status except SAVED; interviews = applications whose status is INTERVIEW now (no status history is kept); jobs contributed = the user's own jobs that are not deleted, PUBLIC and PRIVATE. Applications whose job the poster later hid or removed still count, because their cards stay on the tracker.
+
 ## 4. V2 — Future Scope
 
 - Communities and membership.

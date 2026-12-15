@@ -22,7 +22,7 @@ The Express API handles:
 - Job CRUD operations.
 - Job discovery and search.
 - Bookmarks and application tracking.
-- Dashboard statistics.
+- Dashboard statistics (`modules/dashboard`, built: counts derived from the caller's own Application and Job records on each request, no stored aggregates).
 - Extraction task creation and status retrieval.
 
 The extraction worker handles:

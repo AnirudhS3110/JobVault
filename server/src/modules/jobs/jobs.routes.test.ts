@@ -84,6 +84,21 @@ describe('authentication', () => {
   });
 });
 
+describe('request body limit', () => {
+  it('rejects a JSON body over 1 MB with 413 PAYLOAD_TOO_LARGE, not a validation error', async () => {
+    const oversized = JSON.stringify({ ...validJob, description: 'x'.repeat(1_100_000) });
+
+    const res = await alice.post('/api/jobs').type('json').send(oversized);
+
+    expect(res.status).toBe(413);
+    expect(res.body).toEqual({
+      success: false,
+      error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request body is too large' },
+    });
+    expect(await Job.countDocuments()).toBe(0);
+  });
+});
+
 describe('POST /api/jobs', () => {
   it('creates a job owned by the signed-in user and returns the envelope', async () => {
     const res = await alice.post('/api/jobs').send(validJob);

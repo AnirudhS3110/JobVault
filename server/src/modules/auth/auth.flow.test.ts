@@ -81,7 +81,49 @@ describe('sign-in flow', () => {
   });
 });
 
+describe('email conflict through the HTTP callback', () => {
+  it('refuses a second Google account that reuses a registered email (409 inside, redirect outside)', async () => {
+    await request.agent(app).get(callbackPath(validClaims));
+    expect(await User.countDocuments()).toBe(1);
+    expect(await sessionCount()).toBe(1);
+
+    const intruder = request.agent(app);
+    const res = await intruder.get(callbackPath({ ...validClaims, sub: 'google-sub-other' }));
+
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe(`${CLIENT_URL}/login?error=auth_failed`);
+    expect(res.headers['set-cookie']).toBeUndefined(); // no session was started
+    expect((await intruder.get('/api/auth/me')).status).toBe(401);
+    expect(await User.countDocuments()).toBe(1);
+    expect(await User.countDocuments({ googleId: 'google-sub-other' })).toBe(0);
+    expect(await sessionCount()).toBe(1); // only the first user's session
+  });
+});
+
 describe('session handling', () => {
+  it('treats a session that holds a malformed user id as signed out instead of failing', async () => {
+    const agent = request.agent(app);
+    await agent.get(callbackPath(validClaims));
+
+    // Overwrite the stored user id with something that is not an ObjectId.
+    const sessions = mongoose.connection.db?.collection('sessions');
+    const stored = await sessions?.findOne({});
+    expect(stored).toBeTruthy();
+    const raw = stored?.session as unknown;
+    const data = (typeof raw === 'string' ? JSON.parse(raw) : raw) as {
+      passport: { user: string };
+    };
+    data.passport.user = 'not-an-object-id';
+    await sessions?.updateOne(
+      { _id: stored?._id },
+      { $set: { session: typeof raw === 'string' ? JSON.stringify(data) : data } },
+    );
+
+    const me = await agent.get('/api/auth/me');
+    expect(me.status).toBe(401);
+    expect(me.body).toMatchObject({ success: false, error: { code: 'UNAUTHORIZED' } });
+  });
+
   it('logout destroys the stored session and clears the cookie', async () => {
     const agent = request.agent(app);
     await agent.get(callbackPath(validClaims));

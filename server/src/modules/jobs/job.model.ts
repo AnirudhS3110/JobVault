@@ -1,0 +1,54 @@
+import { model, Schema, type HydratedDocument, type Types } from 'mongoose';
+
+export const JOB_VISIBILITIES = ['PUBLIC', 'PRIVATE'] as const;
+export type JobVisibility = (typeof JOB_VISIBILITIES)[number];
+
+export interface IJob {
+  title: string;
+  company: string;
+  description: string | null;
+  sourceUrl: string;
+  applicationUrl: string | null;
+  location: string | null;
+  employmentType: string | null;
+  experience: string | null;
+  salary: string | null;
+  internshipDuration: string | null;
+  skills: string[];
+  closingDate: Date | null;
+  visibility: JobVisibility;
+  createdBy: Types.ObjectId;
+  deletedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type JobDocument = HydratedDocument<IJob>;
+
+const jobSchema = new Schema<IJob>(
+  {
+    title: { type: String, required: true, trim: true },
+    company: { type: String, required: true, trim: true },
+    description: { type: String, default: null },
+    sourceUrl: { type: String, required: true, trim: true },
+    applicationUrl: { type: String, default: null },
+    location: { type: String, default: null },
+    employmentType: { type: String, default: null },
+    experience: { type: String, default: null },
+    salary: { type: String, default: null },
+    internshipDuration: { type: String, default: null },
+    skills: { type: [String], default: [] },
+    closingDate: { type: Date, default: null },
+    visibility: { type: String, enum: JOB_VISIBILITIES, required: true },
+    createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    deletedAt: { type: Date, default: null },
+  },
+  { timestamps: true },
+);
+
+// Explore: PUBLIC, not deleted, newest first (`_id` is the stable tie-breaker).
+jobSchema.index({ visibility: 1, deletedAt: 1, createdAt: -1, _id: -1 });
+// My Contributions: one creator's jobs, newest first.
+jobSchema.index({ createdBy: 1, deletedAt: 1, createdAt: -1, _id: -1 });
+
+export const Job = model<IJob>('Job', jobSchema);

@@ -1,11 +1,9 @@
-import type { Request } from 'express';
 import mongoose from 'mongoose';
-import passport from 'passport';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../app.js';
+import { callbackPath, registerFakeGoogleStrategy, validClaims } from '../../test/auth.js';
 import { clearTestDatabase, startTestDatabase, stopTestDatabase } from '../../test/database.js';
-import { authenticateGoogleUser } from './auth.passport.js';
 import { User } from './user.model.js';
 
 interface MeBody {
@@ -15,39 +13,8 @@ interface MeBody {
 
 const CLIENT_URL = 'http://localhost:5173';
 
-function idToken(claims: object): string {
-  const encode = (value: object): string => Buffer.from(JSON.stringify(value)).toString('base64url');
-  return `${encode({ alg: 'RS256' })}.${encode(claims)}.signature`;
-}
-
-const validClaims = {
-  sub: 'google-sub-1',
-  email: 'jane@example.com',
-  email_verified: true,
-  name: 'Jane Doe',
-  picture: 'https://example.com/jane.png',
-};
-
-function callbackPath(claims: object): string {
-  return `/api/auth/google/callback?id_token=${encodeURIComponent(idToken(claims))}`;
-}
-
 async function sessionCount(): Promise<number> {
   return mongoose.connection.db?.collection('sessions').countDocuments() ?? 0;
-}
-
-// Stands in for Google: the "callback" carries the ID token directly, and everything after
-// it (claim validation, user creation, session login) is the real application code.
-class FakeGoogleStrategy {
-  name = 'google';
-
-  authenticate(this: passport.StrategyCreated<FakeGoogleStrategy>, req: Request): void {
-    const token = typeof req.query.id_token === 'string' ? req.query.id_token : '';
-    authenticateGoogleUser(token).then(
-      (user) => this.success(user),
-      (err: unknown) => this.error(err),
-    );
-  }
 }
 
 let app: ReturnType<typeof createApp>;
@@ -56,7 +23,7 @@ beforeAll(async () => {
   await startTestDatabase();
   await User.init();
   app = createApp();
-  passport.use('google', new FakeGoogleStrategy() as unknown as passport.Strategy);
+  registerFakeGoogleStrategy();
 });
 afterAll(stopTestDatabase);
 beforeEach(clearTestDatabase);

@@ -2,12 +2,16 @@ import type { Server } from 'node:http';
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { env } from './config/env.js';
+import { Job } from './modules/jobs/job.model.js';
 
 let server: Server | undefined;
 
 async function start(): Promise<void> {
   await connectDatabase(env.MONGODB_URI);
   console.log('Connected to MongoDB');
+
+  // Build indexes before serving traffic so the first requests never run unindexed.
+  await Job.init();
 
   const app = createApp();
   server = app.listen(env.PORT, () => {

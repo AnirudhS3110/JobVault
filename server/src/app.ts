@@ -9,6 +9,7 @@ import { requestLogger } from './middlewares/request-logger.middleware.js';
 import { configurePassport } from './modules/auth/auth.passport.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
+import { jobsRouter } from './modules/jobs/jobs.routes.js';
 
 /** Builds the Express app. Requires an established Mongoose connection (session store). */
 export function createApp(): Express {
@@ -32,6 +33,7 @@ export function createApp(): Express {
 
   app.use('/api/health', healthRouter);
   app.use('/api/auth', authRouter);
+  app.use('/api/jobs', jobsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

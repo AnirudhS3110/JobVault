@@ -19,19 +19,19 @@ Per `CLAUDE.md`, changing a Docs-sourced decision requires explaining why and as
 - **Source:** Docs (`CLAUDE.md` Technology Stack).
 - **Detail:** Backend: Node.js, Express, TypeScript, MongoDB Atlas, Mongoose, Zod, Passport (Google OpenID Connect), Redis + BullMQ, Playwright, Gemini (optional), Vitest + Supertest. Frontend: React, Vite, TypeScript, Tailwind, shadcn/ui, TanStack Query, React Hook Form, Zod, Axios.
 - **Reason:** not recorded in the docs.
-- **Status:** only the server-side parts through authentication exist.
+- **Status (updated 2026-12-15):** the whole backend is implemented (foundation, authentication, jobs, applications, extraction, dashboard; `docs/PROJECT_STATUS.md`). The frontend has not been started: `client/` is the unmodified Vite template, and the TanStack Query and shadcn/ui parts of this stack are not installed yet.
 
 ### A2. Feature-oriented architecture with layered responsibilities
 - **Source:** Docs (`CLAUDE.md`, `docs/ARCHITECTURE.md` §1, §3, §4).
 - **Detail:** `server/src/modules/<feature>/` with routes → middleware → controller → service → (repository where useful) → Mongoose model; Zod validators per feature. Controllers stay thin; business logic lives in services. Repositories only where they add real value.
 - **Reason (Docs):** separation of HTTP, validation, business logic and persistence; avoid unnecessary abstractions.
-- **Applied so far:** `modules/health` and `modules/auth` follow it. No repository layer was needed for auth.
+- **Applied (updated 2026-12-15):** every backend module follows it (`health`, `auth`, `jobs`, `applications`, `dashboard`, `extraction`). No repository layer was needed anywhere (H9).
 
 ### A3. Separate extraction worker, communicating via BullMQ/Redis; polling in V1
 - **Source:** Docs (`CLAUDE.md`, `docs/ARCHITECTURE.md` §2, §5, §8).
 - **Detail:** the worker runs as its own process (entry `src/workers/extraction.worker.ts`), never inside an API request. The frontend polls extraction status; no WebSockets in V1. A Job is never auto-published when extraction finishes; the user must confirm.
 - **Reason (Docs):** user verification is required before an extracted job is published; WebSockets are out of V1 scope.
-- **Status:** not implemented.
+- **Status (updated 2026-12-15):** implemented (section J). Never run on a deployed host.
 
 ### A4. Job data and application tracking kept separate
 - **Source:** Docs (`CLAUDE.md`, `docs/DATABASE.md`, `docs/PRD.md`).
@@ -72,7 +72,7 @@ Per `CLAUDE.md`, changing a Docs-sourced decision requires explaining why and as
 
 ### B5. Removed out-of-scope dependencies
 - **Source:** User (chose "remove out-of-scope ones").
-- **Detail:** removed `playwright`, `bcryptjs`, `jsonwebtoken`, `express-rate-limit`, `@types/jsonwebtoken`. Re-add when their module needs them (Playwright with extraction; a rate limiter if/when decided). `bcryptjs` has no use because V1 has no passwords (`docs/PRD.md` §3.1).
+- **Detail:** removed `playwright`, `bcryptjs`, `jsonwebtoken`, `express-rate-limit`, `@types/jsonwebtoken`. Re-add when their module needs them (Playwright with extraction; a rate limiter if/when decided). `bcryptjs` has no use because V1 has no passwords (`docs/PRD.md` §3.1). (Update 2026-12-15: Playwright was re-added with extraction; a rate limiter has not been, and global rate limiting is frozen, L1.)
 
 ### B6. Request logging with morgan
 - **Source:** User (chose morgan over pino).
@@ -432,3 +432,90 @@ These decisions were agreed before any extraction code was written, so the imple
 ### K4. Testing scope of this milestone
 - **Source:** User (2026-12-15).
 - **Detail:** in scope: dashboard tests, start-up and shutdown checks (with a small `server.ts` refactor shown to the user before it is applied), the coverage gaps listed in `docs/KNOWN_ISSUES.md` §2.3 plus a coverage tool, and the investigation of the intermittent Vitest failures (§2.1). **Not** in scope: global rate limiting. Delivered stage by stage with approval between stages; the extraction work was committed first (`a63f312`, `6fc1b00`).
+
+**Outcome of K4 (2026-12-15):** only part of the testing scope was delivered before the freeze: see L1 and L2. Dashboard tests and three coverage-gap tests exist; the coverage tool, the start-up and shutdown work and the flaky-test investigation are deferred.
+
+---
+
+## L. Backend freeze and the move to the frontend (2026-12-15)
+
+### L1. Backend development is frozen; the frontend is now the primary focus
+- **Source:** User (2026-12-15).
+- **Detail:** no additional backend modules; no change of backend behaviour or refactoring "for cleanup"; no global rate limiting; no investigation or fix of the intermittent Vitest failures (`docs/KNOWN_ISSUES.md` §2.1, modes A-D); no Atlas work unless a genuine frontend-integration blocker requires it (then ask first). Existing tests and known issues are never removed. The remaining backend testing stages are **deferred to final integration and deployment**: the coverage tool and baseline, start-up and shutdown tests, the flaky-test investigation, re-running the opt-in integration suites, Atlas, production-mode and real-Google verification.
+- **Reason:** the user wants to build the frontend next; the backend contract is complete for V1 (`docs/API.md`).
+- **How to apply:** treat the backend API as a fixed contract. If a frontend need cannot be met by an existing endpoint, report it and ask; do not extend the backend on your own. A change that is genuinely required must be explained and approved first (`CLAUDE.md`: do not silently change agreed behaviour).
+
+### L2. The coverage tool was proposed and not installed
+- **Source:** Assistant (proposal); the user's freeze came before approval.
+- **Detail:** `@vitest/coverage-v8@5.1.2` as an exact-pinned dev dependency (its peer dependency is exactly `vitest 5.1.2`; `server/package.json` allows `^5.1.2`, so a later Vitest upgrade has to move both together), a `test:coverage` script and a `coverage` block in `vitest.config.ts` (`provider: 'v8'`, `include: ['src/**/*.ts']`, exclude tests, `src/test` and `src/types`, reporters `text-summary`, `text`, `html`, no invented thresholds, entry points such as `server.ts` kept in the report so the number is honest). Not installed; `package.json` and `vitest.config.ts` are untouched.
+- **Done instead of waiting:** three test-only coverage-gap tests (413 body limit, malformed session user id, 409 email conflict through the HTTP callback). They are written and passing and **uncommitted**; no source file was changed; none was added to `app.test.ts`, so the planned flaky-test baseline in that file is not disturbed.
+
+### L3. The `server.ts` refactor stays approved in principle and unstarted
+- **Source:** User (chose "small refactor, test the logic" over a child-process test and over start-up-only checks; asked to see the diff first).
+- **Detail:** export `startServer()` and `shutdown(signal, exit)` from `server.ts`, keep the file a thin entry that wires `SIGINT`/`SIGTERM`, and test close order (HTTP server, queue producer, MongoDB), exit codes, and that the three `init()` calls run before listening. Deferred with the freeze (L1). Real signal delivery on Windows would stay unverified.
+
+### L4. The Gemini key is left as it is
+- **Source:** User (2026-12-15: "leave it").
+- **Detail:** the earlier recommendation to rotate the key (it appeared in the chat on 2026-12-15 and never reached a commit) is not being acted on. The risk stays recorded in `docs/KNOWN_ISSUES.md` §5. The key lives only in the git-ignored `server/.env`, which the assistant never reads.
+
+### L5. Frontend delivered by a staged roadmap, one stage at a time
+- **Source:** User (asked for a staged plan and approval per stage); stage content Assistant (proposed, awaiting approval).
+- **Detail:** `docs/FRONTEND_ROADMAP.md` is the plan. Each stage lists features, endpoints consumed, files, dependencies, tests and completion criteria, and is approved and executed separately. Choices that the roadmap marks as proposals (for example a Vite dev proxy versus direct cross-origin calls, and the test stack) are not decisions until the user approves Stage 1.
+
+### L6. Commits for the dashboard, and what is uncommitted
+- **Source:** User (asked for two conventional commits, explicit staging, no trailer, nothing amended or pushed).
+- **Detail:** `0d1857a feat: implement dashboard statistics` and `3f7e90e docs: document dashboard`. The extraction work was committed first at the user's request as `a63f312 feat: implement URL extraction` and `6fc1b00 docs: document extraction` (files staged by explicit path after a scan for key-shaped strings). The three coverage-gap tests and the freeze documentation are intentionally **not** committed (the user said not to commit in the freeze task). Nothing has been pushed.
+
+---
+
+## M. Frontend Stage 1: foundation (2026-12-16)
+
+Source for M1-M11: **Assistant (approved)**: proposed in the Stage 1 plan and approved by the user as a whole on 2026-12-16 (the roadmap, `docs/FRONTEND_ROADMAP.md`, had listed several as proposals). M12 and M13 record where the tools produced something different from the plan (the shadcn preset and the `cn` package; the final versions), and the `.gitignore` finding in M7 was not in the plan either: these are reported to the user for review.
+
+### M1. Dev API access goes through a Vite proxy
+- **Detail:** `vite.config.ts` proxies `/api` to `API_PROXY_TARGET` (default `http://localhost:5000`) for `vite` and `vite preview`; the dev server is pinned to port 5173 with `strictPort`. The default `VITE_API_BASE_URL` is `/api`.
+- **Reason:** one origin, so no CORS and a single cookie; `strictPort` keeps the backend's post-login redirect to `CLIENT_URL` (`http://localhost:5173`) valid. Cookies are host-scoped, so the Google callback on `:5000` and the app on `:5173` share `jobvault.sid` (reasoned, not yet observed with real Google sign-in).
+- **Verified:** the proxy forwards `GET /api/health` and a 404 to a throwaway stub on port 5000 and passes `Set-Cookie` through. **Not verified against the real backend.** The production cookie strategy is still a Stage 10 decision (`docs/KNOWN_ISSUES.md` §3).
+
+### M2. Test stack
+- **Detail:** Vitest 5.1.2 (same as the server), jsdom, React Testing Library, user-event, jest-dom, MSW 3 (`msw/node`), tests co-located as `*.test.ts(x)`, explicit imports from `vitest` (no globals). MSW is set to fail on any unhandled request (`onUnhandledFrame: 'error'`; MSW 3 renamed `onUnhandledRequest`). Test configuration lives in `vite.config.ts` (`test` block); it works with the template's `devtools` option.
+
+### M3. Extensionless imports
+- **Detail:** relative and `@/` imports carry no `.ts`/`.tsx`. Enforced by removing `allowImportingTsExtensions` from `tsconfig.app.json` (tsc fails) and by an ESLint `no-restricted-imports` regex rule. Both were shown to reject a `.ts` import. `tsconfig.node.json` is unchanged. The server's `.js` suffixes come from NodeNext and do not apply to a bundler project.
+
+### M4. Stricter TypeScript and ESLint
+- **Detail:** ESLint uses `recommendedTypeChecked` with `projectService` plus the server's four rules. `tsconfig.app.json` now sets `strict`, `noUncheckedIndexedAccess`, `noImplicitReturns`, `noImplicitOverride`, `forceConsistentCasingInFileNames` explicitly (the template relied on the default). A deliberate probe file was rejected by `tsc` (index access, type mismatch, extension import) and by ESLint (`any`, floating promise, extension import), then removed.
+- **Scoped exception:** `src/components/ui/**` (shadcn-generated, overwritten when the CLI is re-run) has `react-refresh/only-export-components` and `consistent-type-imports` turned off. No rule is disabled elsewhere.
+
+### M5. File naming
+- **Detail:** kebab-case file names, PascalCase component names. `lib/` only (no `utils/`; shadcn's helper lives in `lib/utils.ts`).
+
+### M6. Query defaults
+- **Detail:** `createQueryClient()` factory; `staleTime` 30 s; `refetchOnWindowFocus: false`; a query is retried at most twice and never after a 4xx `ApiError`; mutations are never retried. Covered by tests that count real attempts.
+
+### M7. Environment
+- **Detail:** `VITE_API_BASE_URL` validated by Zod in `src/lib/env.ts` (a path starting with a single `/` or an http(s) URL; trailing slash removed; empty means `/api`); an invalid value throws a message naming the variable. `API_PROXY_TARGET` has no `VITE_` prefix and is read only by `vite.config.ts`, so it is not in the bundle. `client/.env.example` is committed.
+- **Found while implementing:** `client/.gitignore` did not ignore `.env`. It now ignores `.env` and `.env.*` except `.env.example`.
+
+### M8. The 401 handler is Stage 2
+- **Detail:** "a 401 from any call except `GET /api/auth/me` clears the session and goes to `/login`" needs the router and `AuthProvider`, so it is built in Stage 2. Stage 1's client only maps errors.
+
+### M9. Query devtools
+- **Detail:** `@tanstack/react-query-devtools` is a dev dependency, loaded lazily only when `import.meta.env.DEV`. The production bundle contains no devtools code (checked: no match in `dist/assets/*.js`).
+
+### M10. Temporary home page
+- **Detail:** `/` is a heading and one sentence; `src/app/pages/home-page.tsx` says it is replaced in Stage 2/3. The shadcn `Button` is used by the not-found page. Only routes that exist are registered.
+
+### M11. API client and error contract
+- **Detail:** one Axios instance (`withCredentials: true`, 30 s timeout) and `apiGet/apiPost/apiPatch/apiDelete` that return the unwrapped `data`. Every failure is an `ApiError { status, code, message, details }`: the server's own `code`/`details` when the body is an error envelope; `INVALID_RESPONSE` (with the real HTTP status) for HTML, a missing envelope or a 2xx body that is not an envelope; `NETWORK_ERROR` and `TIMEOUT` with status 0. A cancelled request is re-thrown as is. The shape of `data` is trusted per `docs/API.md` (a cast), not validated at runtime; each feature types its own calls.
+
+### M12. shadcn setup differs from what the plan assumed
+- **Source:** Assistant (consequence of the CLI version, to be reviewed by the user).
+- **Detail:** `npx shadcn@4.24.1 init -t vite -b radix -p nova -y` prompts for a preset, so the first (default) one, **Nova** (Radix base, Lucide icons, Geist font), was used; the visual identity is a Stage 3 decision and this theme (neutral, with a `.dark` variant defined but no dark-mode toggle) is a placeholder. The CLI wrote `components.json`, `src/lib/utils.ts`, `src/components/ui/button.tsx` and `src/index.css`, and installed `radix-ui`, `class-variance-authority`, `tw-animate-css`, `@fontsource-variable/geist`, `shadcn` (its runtime `shadcn/tailwind.css` import) and `cn`.
+- **`cn` instead of `clsx` + `tailwind-merge`:** `src/lib/utils.ts` is `export { cn } from "cn"`. `cn` is the shadcn-ui organisation's own package (repository `shadcn-ui/cn`, maintainer shadcn, MIT, 0.5.2), the CLI's current default. Kept so that later `shadcn add` output imports the same helper; `tailwind-merge` was therefore not installed. If the project should not depend on it, replace `utils.ts` with a `clsx` + `tailwind-merge` implementation and re-check generated components.
+
+### M13. Versions installed
+- **Detail (from `client/package.json`, caret ranges like the rest of the project; the lockfile pins exact versions):** runtime `@tanstack/react-query` 5.108.7, `radix-ui` 1.8.4, `class-variance-authority` 0.7.1, `cn` 0.5.2, `tw-animate-css` 1.5.0, `@fontsource-variable/geist` 5.3.1, `shadcn` 4.24.1; dev `vitest` 5.1.2, `jsdom` 31.3.0, `@testing-library/{react 16.3.3, dom 10.4.2, user-event 14.6.15, jest-dom 8.0.0}`, `msw` 3.0.11, `@tanstack/react-query-devtools` 5.108.7. `sonner` was not installed (Stage 3).
+
+### M14. No change to the backend
+- **Detail:** nothing under `server/` was changed by Stage 1. The two `server/` test files modified in the working tree predate it (`docs/PROJECT_STATUS.md` §2).

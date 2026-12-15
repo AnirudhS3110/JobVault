@@ -54,22 +54,85 @@ export function serverErrorEnvelope() {
   )
 }
 
-/** The caller's tracker as the fake server keeps it: job id -> application. */
+/** The caller's tracker as the fake server keeps it: job id -> the `{ id, status }` summary a job carries. */
 export type FakeApplications = Map<string, JobApplication>
 
+/** What a record holds besides its id and status (docs/API.md "Applications"). */
+export interface FakeRecord {
+  notes: string | null
+  appliedAt: string | null
+  savedAt: string
+  statusUpdatedAt: string
+}
+
+export interface FakeAvailability {
+  state: 'HIDDEN_BY_POSTER' | 'REMOVED'
+  reason: string | null
+}
+
+/** The first move to Applied stamps this, like the server's "now". */
+export const APPLIED_STAMP = '2026-12-16T09:30:00.000Z'
+
+function validationError(path: string, message: string) {
+  return HttpResponse.json(
+    { success: false, error: { code: 'VALIDATION_ERROR', message: 'Request validation failed', details: [{ path, message }] } },
+    { status: 400 },
+  )
+}
+
 /**
- * A small in-memory version of the jobs and applications endpoints, so a save really changes what the next
- * `GET` returns (the app refetches after a save; a static answer would undo the change on screen).
+ * A small in-memory version of the jobs and applications endpoints, so a save or a move really changes what the
+ * next `GET` returns (the app refetches after every change; a static answer would undo the change on screen).
  * `GET /api/jobs` filters by `q` (every word in the title or company) and pages by `page` and `limit`.
- * Override one endpoint in a test with `server.use(...)` placed before these handlers.
+ * `GET /api/applications` filters by `status`, sorts by the last status change (newest first) and pages like the server;
+ * `PATCH` applies status, notes and applied date with the server's rules (notes at most 5000 characters, the first
+ * move to Applied stamps the date). Mark a job `unavailable` to see what the tracker shows once its poster hid or
+ * removed it. Override one endpoint in a test with `server.use(...)` placed before these handlers.
  */
 export function fakeJobsServer(all: readonly Job[]) {
   const applications: FakeApplications = new Map(all.flatMap((job) => (job.application ? [[job.id, job.application] as const] : [])))
+  const records = new Map<string, FakeRecord>()
+  const unavailable = new Map<string, FakeAvailability>()
   const listRequests: URL[] = []
+  const applicationRequests: URL[] = []
   const saves: string[] = []
   const deletes: string[] = []
+  const patches: { id: string; body: Record<string, unknown> }[] = []
+  /** Awaited before a PATCH is answered: a test holds the answer back to look at the screen in between. */
+  const hooks: { beforePatch?: (id: string) => Promise<void> | void } = {}
+  /** Application ids whose PATCH is refused with a 500. */
+  const refusePatch = new Set<string>()
+  let clock = 0
+  const tick = () => new Date(Date.UTC(2026, 11, 15, 10, 0, 0) + ++clock * 1000).toISOString()
 
   const view = (job: Job): Job => ({ ...job, application: applications.get(job.id) ?? null })
+  const recordOf = (application: JobApplication): FakeRecord => {
+    let record = records.get(application.id)
+    if (!record) {
+      const stamp = tick()
+      record = { notes: null, appliedAt: null, savedAt: stamp, statusUpdatedAt: stamp }
+      records.set(application.id, record)
+    }
+    return record
+  }
+  const entryOf = (id: string) => [...applications.entries()].find(([, application]) => application.id === id)
+
+  /** One application as the API returns it; the job has no description in lists. */
+  const applicationView = (jobId: string, application: JobApplication, withDescription: boolean) => {
+    const job = all.find((candidate) => candidate.id === jobId)
+    const gone = unavailable.get(jobId)
+    const record = recordOf(application)
+    return {
+      id: application.id,
+      jobId,
+      status: application.status,
+      ...record,
+      createdAt: record.savedAt,
+      updatedAt: record.statusUpdatedAt,
+      availability: gone ?? { state: 'AVAILABLE', reason: null },
+      job: gone || !job ? null : { ...view(job), description: withDescription ? job.description : null },
+    }
+  }
 
   const handlers = [
     http.get('*/api/jobs', ({ request }) => {
@@ -96,16 +159,62 @@ export function fakeJobsServer(all: readonly Job[]) {
       applications.set(jobId, application)
       return HttpResponse.json({ success: true, data: { application } }, { status: existing ? 200 : 201 })
     }),
+    http.get('*/api/applications', ({ request }) => {
+      const url = new URL(request.url)
+      applicationRequests.push(url)
+      const status = url.searchParams.get('status')
+      const page = Number(url.searchParams.get('page') ?? 1)
+      const limit = Number(url.searchParams.get('limit') ?? 50)
+      const matching = [...applications.entries()]
+        .filter(([, application]) => !status || application.status === status)
+        .map(([jobId, application]) => applicationView(jobId, application, false))
+        .sort((a, b) => b.statusUpdatedAt.localeCompare(a.statusUpdatedAt) || b.id.localeCompare(a.id))
+      const items = matching.slice((page - 1) * limit, page * limit)
+      const totalPages = Math.ceil(matching.length / limit)
+      return HttpResponse.json({
+        success: true,
+        data: { applications: items, pagination: { page, limit, total: matching.length, totalPages } },
+      })
+    }),
+    http.get('*/api/applications/:id', ({ params }) => {
+      const entry = entryOf(String(params.id))
+      if (!entry) return notFoundEnvelope('Application not found')
+      return HttpResponse.json({ success: true, data: { application: applicationView(entry[0], entry[1], true) } })
+    }),
+    http.patch('*/api/applications/:id', async ({ params, request }) => {
+      const body = (await request.json()) as Record<string, unknown>
+      patches.push({ id: String(params.id), body })
+      await hooks.beforePatch?.(String(params.id))
+      if (refusePatch.has(String(params.id))) return serverErrorEnvelope()
+      const entry = entryOf(String(params.id))
+      if (!entry) return notFoundEnvelope('Application not found')
+      const [jobId, application] = entry
+      const record = recordOf(application)
+      if (typeof body.notes === 'string' && body.notes.trim().length > 5000) {
+        return validationError('notes', 'Notes must be at most 5000 characters')
+      }
+      const next: JobApplication = { ...application }
+      if (typeof body.status === 'string' && body.status !== application.status) {
+        next.status = body.status as JobApplication['status']
+        record.statusUpdatedAt = tick()
+        if (next.status === 'APPLIED' && !record.appliedAt && !('appliedAt' in body)) record.appliedAt = APPLIED_STAMP
+      }
+      if ('notes' in body) record.notes = typeof body.notes === 'string' && body.notes.trim() ? body.notes.trim() : null
+      if ('appliedAt' in body) record.appliedAt = typeof body.appliedAt === 'string' ? `${body.appliedAt}T00:00:00.000Z` : null
+      applications.set(jobId, next)
+      return HttpResponse.json({ success: true, data: { application: applicationView(jobId, next, true) } })
+    }),
     http.delete('*/api/applications/:id', ({ params }) => {
       deletes.push(String(params.id))
-      const entry = [...applications.entries()].find(([, application]) => application.id === params.id)
+      const entry = entryOf(String(params.id))
       if (!entry) return notFoundEnvelope('Application not found')
       applications.delete(entry[0])
+      records.delete(entry[1].id)
       return HttpResponse.json({ success: true, data: { deleted: true } })
     }),
   ]
 
-  return { handlers, applications, listRequests, saves, deletes }
+  return { handlers, applications, records, unavailable, listRequests, applicationRequests, saves, deletes, patches, hooks, refusePatch }
 }
 
 export function exploreRaw(data: unknown) {

@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router-dom'
 import { NotFoundPage } from '@/app/pages/not-found-page'
+import { TrackerPage } from '@/features/applications/tracker-page'
 import { LoginPage } from '@/features/auth/login-page'
 import { ProtectedRoute, PublicOnlyRoute } from '@/features/auth/route-guards'
 import { DashboardPage } from '@/features/dashboard/dashboard-page'
@@ -44,6 +45,7 @@ export const routes: RouteObject[] = [
               { index: true, element: <DashboardPage /> },
               { path: 'explore', element: <ExplorePage /> },
               { path: 'jobs/:id', element: <JobDetailPage /> },
+              { path: 'tracker', element: <TrackerPage /> },
               ...developmentRoutes,
             ],
           },

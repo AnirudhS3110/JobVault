@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { CreatorBadge } from '@/components/shared/creator-badge'
 import type { Job } from '@/features/jobs/job-schemas'
 import { JobMeta } from '@/features/jobs/job-meta'
@@ -14,6 +14,7 @@ const SKILLS_IN_ROW = 4
  */
 export function JobRow({ job }: { job: Job }) {
   const posted = formatDate(job.createdAt)
+  const location = useLocation()
 
   return (
     <li className="relative flex flex-col gap-3 px-4 py-4 transition-colors hover:bg-muted/40 sm:flex-row sm:items-start sm:justify-between sm:gap-6 sm:px-5">
@@ -22,6 +23,7 @@ export function JobRow({ job }: { job: Job }) {
           <h2 className="text-base font-semibold text-balance">
             <Link
               to={`/jobs/${job.id}`}
+              state={{ from: `${location.pathname}${location.search}` }}
               className="rounded-sm after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
             >
               {job.title}

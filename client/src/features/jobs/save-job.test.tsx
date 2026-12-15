@@ -29,6 +29,10 @@ const saidSuccess = (text: string) => waitFor(() => expect(toastSuccess).toHaveB
 const saidError = (title: string) => waitFor(() => expect(toastError).toHaveBeenCalledWith(title, expect.anything()), LOAD_WAIT)
 const APP_ID = 'a'.repeat(24)
 
+/** Un-saving always asks first (docs/DECISIONS.md R3): answer the question with "Remove from tracker". */
+const confirmRemoval = async (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(await screen.findByRole('button', { name: 'Remove from tracker' }))
+
 function openExplore(application: JobApplication | null = null) {
   const fake = fakeJobsServer([makeJob({ title: 'Backend Engineer', application })])
   server.use(meSignedIn(), ...fake.handlers)
@@ -168,6 +172,7 @@ describe('saving a job from Explore', () => {
     spy.mockClear()
     server.use(unsaveFails(500, 'INTERNAL_SERVER_ERROR'))
     await user.click((await row()).getByRole('button', { name: 'Unsave Backend Engineer' }))
+    await confirmRemoval(user)
     await saidError("Couldn't remove this job from your tracker")
     expect(spy.mock.calls.map(([filters]) => filters?.queryKey)).toContainEqual(dashboardKeys.all)
   })
@@ -183,6 +188,42 @@ describe('saving a job from Explore', () => {
 
     await saidSuccess('Saved to your tracker')
     expect((await row()).getByRole('button', { name: 'Unsave Backend Engineer' })).toBeInTheDocument()
+  })
+})
+
+describe('the link to the tracker', () => {
+  it('opens the record in the tracker once the save is answered, and not before', async () => {
+    const user = userEvent.setup()
+    const { fake } = openExplore()
+    const gated = gatedSave()
+    server.use(gated.handler)
+    const item = await row()
+
+    await user.click(item.getByRole('button', { name: 'Save Backend Engineer' }))
+    expect(item.queryByRole('link', { name: /Open in tracker/ })).not.toBeInTheDocument()
+    fake.applications.set(JOB_ID, { id: APP_ID, status: 'SAVED' }) // what the gated answer stands for
+    gated.release()
+
+    const link = await waitFor(() => item.getByRole('link', { name: /Open in tracker/ }), LOAD_WAIT)
+    expect(link).toHaveAttribute('href', `/tracker?application=${APP_ID}`)
+  })
+
+  it('is not there for a job that is not saved', async () => {
+    openExplore()
+    expect((await row()).queryByRole('link', { name: /Open in tracker/ })).not.toBeInTheDocument()
+  })
+
+  it('goes to the tracker with that record open', async () => {
+    const user = userEvent.setup()
+    const { fake, router } = openExplore({ id: APP_ID, status: 'APPLIED' })
+    fake.records.set(APP_ID, { notes: 'n', appliedAt: null, savedAt: '2026-12-01T00:00:00.000Z', statusUpdatedAt: '2026-12-01T00:00:00.000Z' })
+    const item = await row()
+
+    await user.click(item.getByRole('link', { name: /Open in tracker/ }))
+
+    expect(router.state.location.pathname).toBe('/tracker')
+    expect(router.state.location.search).toBe(`?application=${APP_ID}`)
+    expect(await screen.findByRole('dialog', {}, LOAD_WAIT)).toBeInTheDocument()
   })
 })
 
@@ -213,6 +254,7 @@ describe('undoing a refused change before the list refreshes', () => {
     refreshNeverAnswers()
 
     await user.click(item.getByRole('button', { name: 'Unsave Backend Engineer' }))
+    await confirmRemoval(user)
     await saidError("Couldn't remove this job from your tracker")
 
     expect(item.getByRole('button', { name: 'Unsave Backend Engineer' })).toBeInTheDocument()
@@ -221,15 +263,19 @@ describe('undoing a refused change before the list refreshes', () => {
 })
 
 describe('un-saving a job from Explore', () => {
-  it('removes a job that is only Saved without asking, using the id of its record', async () => {
+  it('asks first even when the job is only Saved (it may have notes), then removes it using the id of its record', async () => {
     const user = userEvent.setup()
     const { fake } = openExplore({ id: APP_ID, status: 'SAVED' })
     const item = await row()
 
     await user.click(item.getByRole('button', { name: 'Unsave Backend Engineer' }))
 
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText(/marked Saved/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/any notes and dates/)).toBeInTheDocument()
+    expect(fake.deletes).toEqual([])
+    await confirmRemoval(user)
     expect(item.getByRole('button', { name: 'Save Backend Engineer' })).toBeInTheDocument()
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     await waitFor(() => expect(fake.deletes).toEqual([APP_ID]), LOAD_WAIT)
     await saidSuccess('Removed from your tracker')
   })
@@ -280,6 +326,7 @@ describe('un-saving a job from Explore', () => {
     const item = await row()
 
     await user.click(item.getByRole('button', { name: 'Unsave Backend Engineer' }))
+    await confirmRemoval(user)
 
     await saidError("Couldn't remove this job from your tracker")
     expect(item.getByRole('button', { name: 'Unsave Backend Engineer' })).toBeInTheDocument()
@@ -294,6 +341,7 @@ describe('un-saving a job from Explore', () => {
     fake.applications.clear() // removed in another tab
 
     await user.click(item.getByRole('button', { name: 'Unsave Backend Engineer' }))
+    await confirmRemoval(user)
 
     await saidSuccess('Removed from your tracker')
     expect(toastError).not.toHaveBeenCalled()

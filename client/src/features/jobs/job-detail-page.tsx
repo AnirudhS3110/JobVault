@@ -1,15 +1,15 @@
 import { ArrowLeft, SearchX } from 'lucide-react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { EmptyState } from '@/components/shared/empty-state'
 import { ErrorState } from '@/components/shared/error-state'
 import { PageHeader } from '@/components/shared/page-header'
 import { VisibilityBadge } from '@/components/shared/visibility-badge'
 import { Button } from '@/components/ui/button'
+import { backTarget, type BackTarget } from '@/features/jobs/back-target'
 import { JobDetailSkeleton } from '@/features/jobs/job-detail-skeleton'
 import { JobFacts } from '@/features/jobs/job-facts'
 import { isJobId } from '@/features/jobs/jobs-api'
 import {
-  BACK_TO_EXPLORE,
   LOAD_JOB_ERROR_TITLE,
   NO_DESCRIPTION,
   NOT_AVAILABLE_DESCRIPTION,
@@ -20,12 +20,12 @@ import { SkillList } from '@/features/jobs/skill-list'
 import { useJob } from '@/features/jobs/use-job'
 import { isApiError } from '@/services/api-error'
 
-function BackLink() {
+function BackLink({ back }: { back: BackTarget }) {
   return (
     <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2.5">
-      <Link to="/explore">
+      <Link to={back.to}>
         <ArrowLeft aria-hidden="true" data-icon="inline-start" />
-        {BACK_TO_EXPLORE}
+        {back.label}
       </Link>
     </Button>
   )
@@ -38,20 +38,21 @@ function BackLink() {
 export function JobDetailPage() {
   const { id = '' } = useParams()
   const job = useJob(id)
+  const back = backTarget(useLocation().state)
 
   const notAvailable = !isJobId(id) || (job.isError && isApiError(job.error) && job.error.code === 'NOT_FOUND')
 
   if (notAvailable) {
     return (
       <>
-        <BackLink />
+        <BackLink back={back} />
         <EmptyState
           icon={SearchX}
           title={NOT_AVAILABLE_TITLE}
           description={NOT_AVAILABLE_DESCRIPTION}
           action={
             <Button asChild>
-              <Link to="/explore">{BACK_TO_EXPLORE}</Link>
+              <Link to={back.to}>{back.label}</Link>
             </Button>
           }
         />
@@ -61,7 +62,7 @@ export function JobDetailPage() {
   if (job.isError) {
     return (
       <>
-        <BackLink />
+        <BackLink back={back} />
         <ErrorState error={job.error} title={LOAD_JOB_ERROR_TITLE} onRetry={() => void job.refetch()} isRetrying={job.isFetching} />
       </>
     )
@@ -69,7 +70,7 @@ export function JobDetailPage() {
   if (!job.data) {
     return (
       <>
-        <BackLink />
+        <BackLink back={back} />
         <JobDetailSkeleton />
       </>
     )
@@ -78,7 +79,7 @@ export function JobDetailPage() {
   const { data } = job
   return (
     <>
-      <BackLink />
+      <BackLink back={back} />
       <PageHeader
         title={data.title}
         description={

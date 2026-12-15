@@ -1,19 +1,8 @@
+import { LANE_RULES } from '@/components/shared/lane-styles'
 import { StatusBadge } from '@/components/shared/status-badge'
 import { BOARD_TITLE } from '@/features/dashboard/dashboard-copy'
 import { cn } from '@/lib/utils'
 import { APPLICATION_STATUSES, type ApplicationStatus } from '@/types/application-status'
-
-// Tailwind needs whole class names in the source, so each status spells out its own top rule. It is the same
-// colour as the foot of the status tab, so the tab looks like it rests on the lane.
-const LANE_RULES: Record<ApplicationStatus, string> = {
-  SAVED: 'border-t-status-saved-foot',
-  APPLIED: 'border-t-status-applied-foot',
-  ASSESSMENT: 'border-t-status-assessment-foot',
-  INTERVIEW: 'border-t-status-interview-foot',
-  OFFER: 'border-t-status-offer-foot',
-  REJECTED: 'border-t-status-rejected-foot',
-  WITHDRAWN: 'border-t-status-withdrawn-foot',
-}
 
 interface StatusBoardProps {
   counts: Record<ApplicationStatus, number>

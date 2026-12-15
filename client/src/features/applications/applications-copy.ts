@@ -1,0 +1,96 @@
+// The words of the tracker, in one place so the pages and their tests cannot drift apart.
+// The unit is "job" in the lanes; a stored record is a "tracker entry" only where it must be told apart from the job.
+
+import type { ApplicationStatus } from '@/types/application-status'
+import { APPLICATION_STATUS_LABELS } from '@/types/application-status'
+
+export const TRACKER_TITLE = 'Tracker'
+export const TRACKER_DESCRIPTION = 'Follow each job from Saved to an answer. Drag a card to another lane, or use its menu.'
+export const BOARD_LABEL = 'Tracker board'
+export const LOAD_TRACKER_ERROR_TITLE = "Couldn't load this lane"
+export const EMPTY_TRACKER_TITLE = 'Nothing in your tracker yet'
+export const EMPTY_TRACKER_DESCRIPTION = 'Save a job from Explore and it will appear here under Saved.'
+export const EXPLORE_JOBS_ACTION = 'Explore jobs'
+
+export const laneLabel = (status: ApplicationStatus) => `${APPLICATION_STATUS_LABELS[status]} jobs`
+export const LANE_EMPTY = 'None'
+export const laneCount = (loaded: number, total: number) => (loaded < total ? `${loaded} of ${total}` : String(total))
+export const showMoreLabel = (left: number) => `Show ${Math.min(left, 100)} more (${left} left)`
+export const LOADING_LANE_LABEL = 'Loading this lane'
+
+// Cards
+export const UNAVAILABLE_TITLE = 'Job not available'
+export const NO_NOTES = 'No notes'
+export const savedOn = (date: string) => `Saved ${date}`
+export const appliedOn = (date: string) => `Applied ${date}`
+export const changedOn = (date: string) => `Moved ${date}`
+export const MOVE_MENU_LABEL = 'Change status'
+export const moveMenuLabel = (title: string) => `Change status of ${title}`
+export const DRAG_HANDLE_LABEL = 'Drag to another lane'
+export const dragHandleLabel = (title: string) => `Drag ${title} to another lane`
+export const STATUS_MENU_TITLE = 'Move to'
+export const NO_TITLE_NAME = 'this job'
+
+// The poster's side of a job (docs/API.md "Applications")
+export const HIDDEN_NOTICE_TITLE = 'Job posting hidden by the poster'
+export const HIDDEN_NOTICE_DESCRIPTION = 'The person who shared it took it out of public view. It comes back here if they share it again. Your notes, dates and status are kept.'
+export const REMOVED_NOTICE_TITLE = 'Removed by the poster'
+export const REMOVED_NOTICE_DESCRIPTION = 'The posting was taken down. Your notes, dates and status are kept.'
+export const FAKE_NOTICE_TITLE = 'The poster marked this posting as fake or misleading'
+export const FAKE_NOTICE_DESCRIPTION = 'Be careful with it. Your notes, dates and status are kept.'
+
+// Detail sheet
+export const SHEET_DESCRIPTION = 'Notes, applied date and status for this job.'
+export const LOADING_DETAIL_LABEL = 'Loading this job from your tracker'
+export const LOAD_DETAIL_ERROR_TITLE = "Couldn't load this job"
+export const GONE_TITLE = 'This job is no longer in your tracker'
+export const GONE_DESCRIPTION = 'It was removed, here or on another device.'
+export const CLOSE_SHEET_TARGET = 'Back to the board'
+export const VIEW_JOB = 'View job'
+export const ORIGINAL_POSTING = 'Original posting'
+export const STATUS_FIELD_LABEL = 'Status'
+export const NOTES_LABEL = 'Notes'
+export const NOTES_HELP = 'Only you can see your notes.'
+export const NOTES_MAX = 5000
+export const notesCounter = (length: number) => `${length} / ${NOTES_MAX}`
+export const notesTooLong = `Notes can be at most ${NOTES_MAX} characters.`
+export const APPLIED_DATE_LABEL = 'Date applied'
+export const APPLIED_DATE_HELP = 'Filled in for you the first time you move a job to Applied.'
+export const APPLIED_DATE_INVALID = 'Enter a real date.'
+export const CLEAR_DATE = 'Clear date'
+export const SAVE_CHANGES = 'Save changes'
+export const SAVING_CHANGES = 'Saving'
+export const REMOVE_ACTION = 'Remove from tracker'
+
+// Unsaved edits
+export const DISCARD_TITLE = 'Discard your changes?'
+export const DISCARD_DESCRIPTION = "You have edits to the notes or the date that aren't saved."
+export const DISCARD_ACTION = 'Discard changes'
+export const KEEP_EDITING = 'Keep editing'
+
+// Removing
+export const REMOVE_TITLE = 'Remove this job from your tracker?'
+export const REMOVE_CAN_SAVE_AGAIN = "Removing it deletes its status, notes and dates. You can save the job again from Explore, but those will be gone. This can't be undone."
+export const REMOVE_CANNOT_SAVE_AGAIN =
+  "Removing it deletes its status, notes and dates. You can't save this job again, because its poster has hidden or removed it. This can't be undone."
+
+// Toasts: an action keeps the same name from button to toast
+export const toastMoved = (status: ApplicationStatus) => `Moved to ${APPLICATION_STATUS_LABELS[status]}`
+export const MOVE_FAILED = "Couldn't change the status"
+export const MOVE_GONE = 'This job is no longer in your tracker'
+export const MOVE_GONE_DESCRIPTION = 'It was removed in another tab or on another device.'
+export const CHANGES_SAVED = 'Changes saved'
+export const SAVE_FAILED = "Couldn't save your changes"
+export const REMOVED = 'Removed from your tracker'
+export const REMOVE_FAILED = "Couldn't remove this job from your tracker"
+
+// Drag announcements (read aloud by screen readers)
+export const DRAG_INSTRUCTIONS =
+  'To pick up a job, press Space. Use the left and right arrow keys to choose a status, then press Space to drop it, or Escape to cancel.'
+export const announcePickedUp = (title: string, status: ApplicationStatus) =>
+  `Picked up ${title}, now ${APPLICATION_STATUS_LABELS[status]}.`
+export const announceOver = (title: string, status: ApplicationStatus) =>
+  `${title} is over ${APPLICATION_STATUS_LABELS[status]}.`
+export const announceDropped = (title: string, status: ApplicationStatus) =>
+  `${title} dropped in ${APPLICATION_STATUS_LABELS[status]}.`
+export const announceCancelled = (title: string) => `Cancelled. ${title} stays where it was.`

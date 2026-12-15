@@ -26,6 +26,7 @@ export const FIRST_PAGE = 'Go to first page'
 
 export const SAVE = 'Save'
 export const UNSAVE = 'Unsave'
+export const OPEN_IN_TRACKER = 'Open in tracker'
 
 export const UNSAVE_CONFIRM_TITLE = 'Remove this job from your tracker?'
 export const unsaveConfirmDescription = (statusLabel: string) =>
@@ -33,6 +34,7 @@ export const unsaveConfirmDescription = (statusLabel: string) =>
 export const UNSAVE_CONFIRM_ACTION = 'Remove from tracker'
 
 export const BACK_TO_EXPLORE = 'Back to Explore'
+export const BACK_TO_TRACKER = 'Back to Tracker'
 export const LOADING_JOB_LABEL = 'Loading the job'
 export const LOAD_JOB_ERROR_TITLE = "Couldn't load this job"
 export const NOT_AVAILABLE_TITLE = "This job isn't available"

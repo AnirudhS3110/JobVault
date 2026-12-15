@@ -108,6 +108,7 @@ describe('job page', () => {
     await waitFor(() => expect(fake.saves).toEqual([JOB_ID]), LOAD_WAIT)
 
     await user.click(screen.getByRole('button', { name: 'Unsave Backend Engineer' }))
+    await user.click(await screen.findByRole('button', { name: 'Remove from tracker' }))
     await waitFor(() => expect(fake.deletes).toHaveLength(1), LOAD_WAIT)
     expect(screen.getByRole('button', { name: 'Save Backend Engineer' })).toBeInTheDocument()
   })
@@ -124,6 +125,39 @@ describe('job page', () => {
 
     await title('Backend Engineer')
     expect(screen.getByRole('button', { name: 'Unsave Backend Engineer' })).toBeInTheDocument()
+  })
+
+  it('goes back to the Explore page the person came from, with its search and page', async () => {
+    const user = userEvent.setup()
+    const fake = fakeJobsServer([makeJob()])
+    server.use(meSignedIn(), ...fake.handlers)
+    const { router } = renderApp('/explore?q=backend&page=1')
+    await user.click(await screen.findByRole('link', { name: 'Backend Engineer' }, LOAD_WAIT))
+    await title('Backend Engineer')
+
+    await user.click(screen.getByRole('link', { name: 'Back to Explore' }))
+
+    expect(router.state.location.pathname + router.state.location.search).toBe('/explore?q=backend&page=1')
+  })
+
+  it('goes back to the tracker when that is where the person came from', async () => {
+    const fake = fakeJobsServer([makeJob()])
+    server.use(meSignedIn(), ...fake.handlers)
+    const { router } = renderApp(`/jobs/${JOB_ID}`)
+    await router.navigate(`/jobs/${JOB_ID}`, { state: { from: '/tracker?application=ab' } })
+    await title('Backend Engineer')
+
+    expect(screen.getByRole('link', { name: 'Back to Tracker' })).toHaveAttribute('href', '/tracker?application=ab')
+  })
+
+  it('ignores a place it does not know and goes to Explore', async () => {
+    const fake = fakeJobsServer([makeJob()])
+    server.use(meSignedIn(), ...fake.handlers)
+    const { router } = renderApp(`/jobs/${JOB_ID}`)
+    await router.navigate(`/jobs/${JOB_ID}`, { state: { from: 'https://evil.example/explore' } })
+    await title('Backend Engineer')
+
+    expect(screen.getByRole('link', { name: 'Back to Explore' })).toHaveAttribute('href', '/explore')
   })
 
   it('goes back to Explore from the link', async () => {

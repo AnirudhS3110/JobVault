@@ -145,8 +145,18 @@ describe('dashboard page: empty', () => {
     expect(statCell('Jobs contributed').value).toBe('0')
     expect(screen.queryByRole('list', { name: 'Your tracker by status' })).not.toBeInTheDocument()
     expect(screen.queryByText(/in your tracker$/)).not.toBeInTheDocument()
-    expect(within(screen.getByRole('main')).queryByRole('link')).not.toBeInTheDocument()
-    expect(within(screen.getByRole('main')).queryByRole('button')).not.toBeInTheDocument()
+    // The one thing to do about an empty tracker: find jobs. No other link or button on the page.
+    const main = within(screen.getByRole('main'))
+    expect(main.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([['Explore jobs', '/explore']])
+    expect(main.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('does not offer to explore jobs once the tracker has jobs', async () => {
+    server.use(meSignedIn(), dashboardOk())
+    renderApp('/')
+    await loadedBoard()
+
+    expect(within(screen.getByRole('main')).queryByRole('link', { name: 'Explore jobs' })).not.toBeInTheDocument()
   })
 
   it('still shows the empty tracker when only jobs contributed is above zero', async () => {

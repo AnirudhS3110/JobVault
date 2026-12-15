@@ -1,8 +1,10 @@
 import { Inbox } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { EmptyState } from '@/components/shared/empty-state'
 import { ErrorState } from '@/components/shared/error-state'
 import { PageHeader } from '@/components/shared/page-header'
+import { Button } from '@/components/ui/button'
 import { CountingNotes } from '@/features/dashboard/counting-notes'
 import type { DashboardData } from '@/features/dashboard/dashboard-api'
 import {
@@ -11,6 +13,7 @@ import {
   DASHBOARD_TITLE,
   EMPTY_TRACKER_DESCRIPTION,
   EMPTY_TRACKER_TITLE,
+  EXPLORE_JOBS_ACTION,
   LOAD_ERROR_TITLE,
   STAT_CAPTIONS,
   STAT_LABELS,
@@ -52,6 +55,11 @@ function DashboardContent({ data }: { data: DashboardData }) {
             headingLevel={3}
             title={EMPTY_TRACKER_TITLE}
             description={EMPTY_TRACKER_DESCRIPTION}
+            action={
+              <Button asChild>
+                <Link to="/explore">{EXPLORE_JOBS_ACTION}</Link>
+              </Button>
+            }
           />
         ) : (
           <StatusBoard counts={applicationsByStatus} />

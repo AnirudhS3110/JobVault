@@ -2,8 +2,10 @@ import { Inbox } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
+import { CreatorBadge } from '@/components/shared/creator-badge'
 import { EmptyState } from '@/components/shared/empty-state'
 import { ErrorState } from '@/components/shared/error-state'
+import { ExternalLink } from '@/components/shared/external-link'
 import { LoadingSkeleton } from '@/components/shared/loading-skeleton'
 import { PageHeader } from '@/components/shared/page-header'
 import { Pagination } from '@/components/shared/pagination'
@@ -131,6 +133,22 @@ export function ComponentsGalleryPage() {
 
       <Section title="Pagination">
         <Pagination pagination={{ page, limit: 20, total: 137, totalPages: 7 }} onPageChange={setPage} />
+      </Section>
+
+      <Section title="Creator badge">
+        <div className="flex flex-col gap-3 text-sm">
+          <CreatorBadge creator={{ name: 'Jane Doe', profilePicture: null }} />
+          <CreatorBadge creator={{ name: 'Priya Raman-Venkataraghavan of a very long organisation name', profilePicture: null }} className="max-w-64" />
+          <CreatorBadge creator={null} />
+        </div>
+      </Section>
+
+      <Section title="External link">
+        <div className="flex flex-col items-start gap-3">
+          <ExternalLink href="https://careers.example.com/jobs/1">Original posting</ExternalLink>
+          <ExternalLink href="https://example.com/apply" />
+          <ExternalLink href="javascript:alert(1)">Not a web address, shown as text</ExternalLink>
+        </div>
       </Section>
 
       <Section title="Confirm dialog and toasts">

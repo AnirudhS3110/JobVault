@@ -1,0 +1,50 @@
+import { z } from 'zod'
+import { paginationSchema } from '@/types/pagination'
+import { APPLICATION_STATUSES } from '@/types/application-status'
+import { VISIBILITIES } from '@/types/visibility'
+
+// Optional text fields are `null` when absent (docs/API.md "Jobs"); `nullish` also tolerates a missing key.
+const optionalText = z.string().nullish()
+
+/** The caller's own tracking record of a job: `{ id, status }`, or `null` when they do not track it. */
+export const jobApplicationSchema = z.object({
+  id: z.string(),
+  status: z.enum(APPLICATION_STATUSES),
+})
+
+/**
+ * The job object of docs/API.md "Jobs". Checked at run time because a wrong shape would crash a render and no
+ * route has an error boundary (docs/DECISIONS.md P5, Q8). Extra fields are ignored; URLs are only checked to be
+ * text here and are checked again before they become links (lib/web-url.ts). `description` is absent from lists.
+ */
+export const jobSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  company: z.string(),
+  description: optionalText,
+  sourceUrl: z.string(),
+  applicationUrl: optionalText,
+  location: optionalText,
+  employmentType: optionalText,
+  experience: optionalText,
+  salary: optionalText,
+  internshipDuration: optionalText,
+  skills: z.array(z.string()),
+  closingDate: optionalText,
+  visibility: z.enum(VISIBILITIES),
+  createdBy: z.object({ name: z.string(), profilePicture: z.string().nullish() }).nullable(),
+  isOwner: z.boolean(),
+  application: jobApplicationSchema.nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+})
+
+export type Job = z.infer<typeof jobSchema>
+export type JobApplication = z.infer<typeof jobApplicationSchema>
+
+/** `data` of `GET /api/jobs` (and `/api/jobs/mine`). */
+export const jobListSchema = z.object({ jobs: z.array(jobSchema), pagination: paginationSchema })
+export type JobList = z.infer<typeof jobListSchema>
+
+/** `data` of `GET /api/jobs/:id`. */
+export const jobDetailSchema = z.object({ job: jobSchema })

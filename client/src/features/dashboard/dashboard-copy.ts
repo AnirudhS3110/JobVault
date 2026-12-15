@@ -32,5 +32,7 @@ export const BOARD_TITLE = 'Your tracker by status'
 export const EMPTY_TRACKER_TITLE = 'Nothing in your tracker yet'
 export const EMPTY_TRACKER_DESCRIPTION = 'Jobs you save and apply to are counted here.'
 
+export const EXPLORE_JOBS_ACTION = 'Explore jobs'
+
 export const LOAD_ERROR_TITLE = "Couldn't load your dashboard"
 export const LOADING_LABEL = 'Loading your dashboard'

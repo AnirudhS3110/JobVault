@@ -3,6 +3,8 @@ import { NotFoundPage } from '@/app/pages/not-found-page'
 import { LoginPage } from '@/features/auth/login-page'
 import { ProtectedRoute, PublicOnlyRoute } from '@/features/auth/route-guards'
 import { DashboardPage } from '@/features/dashboard/dashboard-page'
+import { ExplorePage } from '@/features/jobs/explore-page'
+import { JobDetailPage } from '@/features/jobs/job-detail-page'
 import { AppShell } from '@/layouts/app-shell'
 import { PublicLayout } from '@/layouts/public-layout'
 import { RootLayout } from '@/layouts/root-layout'
@@ -36,7 +38,15 @@ export const routes: RouteObject[] = [
       {
         element: <ProtectedRoute />,
         children: [
-          { element: <AppShell />, children: [{ index: true, element: <DashboardPage /> }, ...developmentRoutes] },
+          {
+            element: <AppShell />,
+            children: [
+              { index: true, element: <DashboardPage /> },
+              { path: 'explore', element: <ExplorePage /> },
+              { path: 'jobs/:id', element: <JobDetailPage /> },
+              ...developmentRoutes,
+            ],
+          },
         ],
       },
       { element: <SiteLayout />, children: [{ path: '*', element: <NotFoundPage /> }] },

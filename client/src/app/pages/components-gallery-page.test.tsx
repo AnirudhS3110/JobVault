@@ -17,5 +17,7 @@ describe('component gallery (development only)', () => {
     expect(screen.getByRole('navigation', { name: 'Pagination' })).toBeInTheDocument()
     expect(screen.getAllByRole('alert')).toHaveLength(2)
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument()
+    expect(screen.getByText('Unknown contributor')).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: /opens in a new tab/ })).toHaveLength(2)
   })
 })

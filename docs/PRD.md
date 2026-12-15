@@ -1,0 +1,159 @@
+
+# JobVault — Product Requirements Document
+
+## 1. Overview
+
+JobVault is a community-powered platform for collecting, discovering and tracking job opportunities.
+
+Job opportunities are often shared across LinkedIn posts, company career pages and messaging groups. JobVault centralizes these opportunities and makes them searchable while allowing users to manage their individual application progress.
+
+## 2. Target Users
+
+- Students looking for internships and placements.
+- Fresh graduates looking for entry-level jobs.
+- Professionals looking for new opportunities.
+- People who share useful job opportunities with others.
+
+## 3. V1 Features
+
+### 3.1 Authentication
+- Sign in using Google.
+- Create a user record on first successful login.
+- Support logout and authenticated sessions.
+- Maintain a basic user profile.
+
+Username/password authentication is not part of V1.
+
+### 3.2 Add Job Opportunity
+
+Users can submit a job URL.
+
+The system:
+1. Validates the submitted URL.
+2. Creates an extraction task.
+3. Queues it for background processing.
+4. Uses Playwright to inspect publicly accessible page content.
+5. Extracts available information using metadata and DOM parsing.
+6. Optionally uses Gemini for structured extraction.
+7. Returns the extracted information for user review.
+8. Allows the user to edit the information.
+9. Allows the user to select visibility.
+10. Saves the job only after user confirmation.
+
+Missing or uncertain information must not be invented.
+
+Manual entry must remain available when extraction fails.
+
+### 3.3 Job Information
+
+A job opportunity may contain:
+- Job title
+- Company name
+- Description
+- Job URL
+- Location
+- Employment type
+- Experience requirements
+- Salary or stipend
+- Internship duration
+- Skills
+- Application URL
+- Closing date
+- Visibility
+- Creator
+- Created and updated timestamps
+
+Optional fields may be null.
+
+### 3.4 Job Visibility
+
+V1 supports:
+- PUBLIC: visible to all authenticated users.
+- PRIVATE: visible only to the creator.
+
+COMMUNITY visibility is reserved for V2.
+
+### 3.5 Explore Jobs
+
+- Display PUBLIC jobs.
+- Sort by newest first.
+- Support keyword search across relevant job fields.
+- Allow users to bookmark jobs.
+- Do not expose PRIVATE jobs to other users.
+
+### 3.6 Bookmarks and Application Tracking
+
+Bookmarking a job creates a user-specific application/tracking record with status SAVED.
+
+Supported statuses:
+- SAVED
+- APPLIED
+- ASSESSMENT
+- INTERVIEW
+- OFFER
+- REJECTED
+- WITHDRAWN
+
+Users can update their status independently.
+
+A shared Job record must never contain an individual user's application status.
+
+The tracker uses a simple Kanban interface in the frontend.
+
+Users can add personal notes and record relevant application dates.
+
+### 3.7 My Contributions
+
+Users can:
+- View jobs they submitted.
+- See each job's visibility.
+- Edit their own jobs.
+- Delete their own jobs.
+
+### 3.8 Dashboard
+
+Display useful summary information:
+- Number of saved jobs.
+- Number of applications.
+- Number of interviews.
+- Number of jobs contributed.
+
+Statistics must be derived from actual records.
+
+## 4. V2 — Future Scope
+
+- Communities and membership.
+- Community-specific job visibility.
+- Community roles: owner, moderator and member.
+- Community invitations and join requests.
+- Resume upload and parsing.
+- AI job recommendations.
+- Skill-gap analysis.
+- Notifications.
+- Expired job detection.
+- Browser extension.
+- Company pages.
+
+## 5. V3 — Future Scope
+
+- Employer accounts.
+- Direct employer job posting.
+- Advanced analytics.
+
+## 6. Explicitly Out of Scope for V1
+
+- Community management.
+- Employer accounts.
+- Resume parsing.
+- Personalized AI recommendations.
+- Real-time WebSocket updates.
+- Advanced job filtering.
+- Complex analytics.
+
+## 7. Product Principles
+
+- User verification is required before an extracted job is published.
+- Extraction failure must not prevent manual job submission.
+- Users must only manage their own application records.
+- Public job data and private user tracking data must remain separate.
+- Build the smallest complete version before adding advanced features.

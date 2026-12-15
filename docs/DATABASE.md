@@ -135,3 +135,28 @@ V2 may introduce:
 - Community roles and permissions
 
 Do not implement these collections in V1.
+
+## 8. Implementation status (as built; verified against the model files)
+
+Sections 1 to 7 are the design. This section records what the code actually does, where it adds to or details the design. Models are in `server/src/modules/<feature>/*.model.ts`; every model uses `timestamps: true` for `createdAt` and `updatedAt`.
+
+### User (`users`) — implemented
+- Matches section 1. `googleId` and `email` are required and carry unique indexes; `email` is lowercased and trimmed, `name` is trimmed, `profilePicture` defaults to `null`.
+- If Google supplies no name, the part of the email before `@` is stored. Name, email and picture are not refreshed on later logins.
+
+### Job (`jobs`) — implemented
+- Matches section 2 plus the added `deletionReason`. Required: `title`, `company`, `sourceUrl`, `visibility`, `createdBy`. `title`, `company` and `sourceUrl` are trimmed. Defaults: `null` for `description`, `applicationUrl`, `location`, `employmentType`, `experience`, `salary`, `internshipDuration`, `closingDate`, `deletedAt` and `deletionReason`; `[]` for `skills`. The schema has no default for `visibility`; the API defaults it to `PRIVATE` on create (validation layer), and length and URL rules also live in the validation layer, not the schema.
+- `deletionReason` is `FAKE_OR_MISLEADING` or `REMOVED_BY_CREATOR`; the API sets it together with `deletedAt` and never changes it afterwards.
+- Indexes: `{ visibility, deletedAt, createdAt: -1, _id: -1 }` (Explore) and `{ createdBy, deletedAt, createdAt: -1, _id: -1 }` (My Contributions). There is no text index; keyword search is a case-insensitive substring match.
+
+### Application (`applications`) — implemented
+- Matches section 3. Required: `userId`, `jobId`. `status` defaults to `SAVED`; `savedAt` and `statusUpdatedAt` default to the current time; `appliedAt` and `notes` default to `null`.
+- Indexes: **unique** `{ userId, jobId }`, and `{ userId, statusUpdatedAt: -1, _id: -1 }` for the tracker list (an addition to the design).
+- Lifecycle: created `SAVED` by bookmarking; `status` may move between any two statuses; `statusUpdatedAt` changes only when `status` changes; the first change to `APPLIED` with no `appliedAt` stamps it; `savedAt` never changes; hard-deleted when the user removes it. It is never touched when its job is made PRIVATE or soft-deleted.
+
+### Other collections
+- `sessions`: created and indexed (TTL index on `expires`) by `connect-mongo`; there is no Mongoose model. Each document is keyed by the opaque session id and holds the cookie settings and the Passport user id (and, while a sign-in is in progress, the OpenID Connect state and nonce); the lifetime is 7 days.
+- `ExtractionTask` (section 4): implemented, see below. `Community` and `CommunityMembership`: V2, not to be implemented.
+
+### Relationships (references only; no cascades)
+- `Job.createdBy` -> `User`; `Application.userId` -> `User`; `Application.jobId` -> `Job`. Nothing is deleted or updated automatically when a referenced document changes: soft-deleting a Job leaves its Applications, and there is no user deletion.

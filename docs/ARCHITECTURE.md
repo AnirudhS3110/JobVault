@@ -115,6 +115,18 @@ The worker is a separate process entry point within the server package initially
 
 Do not create a published Job automatically when extraction finishes.
 
+### Where URL and domain restrictions apply
+
+Restrictions are enforced in layers; a failure at any layer ends the task and the user is pointed to manual entry.
+
+1. **API:** URL syntax (http/https, ports 80 and 443, no credentials), literal private or loopback addresses and the **domain denylist**. A restricted domain such as LinkedIn is answered `422 SITE_RESTRICTED` and no task is created or queued.
+2. **Worker, stage `URL_VALIDATED`:** the same checks again, DNS resolution (every address must be public) and the **robots.txt** check for the page's origin. Anything that cannot be established reliably fails closed as `SITE_RESTRICTED`.
+3. **Worker, stage `OPENING_PAGE`:** Chromium reaches the network only through a local pinning proxy that resolves each host, validates the address and connects to that exact address. Every request is also checked in Playwright routing: denylist, scheme, redirect count, and robots.txt for main-frame navigations. A redirect to a restricted or non-public destination is blocked and the final URL is validated again.
+   *As built:* Playwright does not run request handlers for the redirect legs of a navigation, so the page fetcher follows main-frame redirects itself (automatic redirects off) and authorizes every hop before it is requested; the browser is then sent to the last validated URL (`docs/DECISIONS.md` J10). Subresources and iframes are checked against the URL guard only, and images, media and fonts are never loaded.
+4. **After navigation:** login walls, CAPTCHAs and HTTP 401/403/429/999 fail the task as `ACCESS_RESTRICTED`. Nothing is bypassed.
+
+Manual job creation (`POST /api/jobs`) does not go through any of this, so it keeps working for every URL.
+
 ### Extraction Stages
 
 - QUEUED
@@ -177,6 +189,13 @@ Use:
 - Frontend polls extraction status in V1.
 - WebSockets are not required for V1.
 
+### API / worker boundary
+
+- The API and the worker communicate **only through BullMQ and Redis**. The queue payload is the task id and nothing else (no URL, no user data, no secrets). The worker never calls the API and the API never calls the worker.
+- The worker may access MongoDB for **ExtractionTask lifecycle data only** (status, stage, final URL, extracted data, error code and message). It never writes `userId`, `jobId` or `expiresAt`.
+- The worker **never creates, reads or modifies Job or Application records.** A Job is created only by the existing Jobs service when the authenticated user confirms an extraction result and supplies the visibility explicitly.
+- `expiresAt` is enforced by the application on every read and on confirmation. MongoDB's TTL index only cleans up and runs asynchronously.
+
 ## 9. Security
 
 - Validate all incoming input.
@@ -190,3 +209,6 @@ Use:
 - Set browser navigation and execution timeouts.
 - Limit extraction concurrency and resource usage.
 - Keep credentials out of logs and queue payloads.
+- Do not extract from restricted websites: reject LinkedIn and other denylisted domains, honour robots.txt, and fail closed when permission cannot be established (see "Where URL and domain restrictions apply" in section 5).
+- Connect to validated IP addresses only (a pinning proxy), so DNS rebinding cannot redirect a checked host name to an internal address.
+- Never bypass authentication, CAPTCHAs, access controls or rate limits.

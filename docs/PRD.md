@@ -44,6 +44,15 @@ Missing or uncertain information must not be invented.
 
 Manual entry must remain available when extraction fails.
 
+#### Restricted websites (V1 decision)
+
+Automatic extraction respects the restrictions of the websites it visits:
+- **LinkedIn is not extracted automatically in V1.** A URL on `linkedin.com` (any subdomain) is rejected immediately with a clear "site restricted" message that explains automatic extraction is unavailable and offers manual entry. The system never opens LinkedIn pages.
+- **Other websites:** the site's `robots.txt` is checked before the page is opened, and disallowed pages are not extracted. A configurable list of known restricted domains is also applied, and redirects are re-checked against both.
+- If permission cannot be established reliably, extraction is refused rather than attempted ("fail closed").
+- The system never bypasses logins, CAPTCHAs, access controls or rate limits.
+- **Manual entry always works.** A restricted or failed URL never prevents a user from entering the job details by hand and saving the opportunity, including with a LinkedIn link as its source URL.
+
 ### 3.3 Job Information
 
 A job opportunity may contain:

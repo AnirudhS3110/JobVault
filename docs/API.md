@@ -52,9 +52,33 @@ Every response uses one of two shapes.
 | 413 | `PAYLOAD_TOO_LARGE` | Request body exceeds the size limit (1 MB). |
 | 500 | `INTERNAL_SERVER_ERROR` | Unexpected server error. |
 
-Feature modules may add their own codes; they are documented with the endpoints that use them.
+Feature modules may add their own codes; they are documented with the endpoints that use them. Any route that does not exist returns `404 NOT_FOUND`; an invalid `:id` in a path is `400 VALIDATION_ERROR`.
 
 ## 2. Endpoints
+
+Index of everything implemented (all paths are under `/api`; "session" means a signed-in user, otherwise `401 UNAUTHORIZED`). The extraction endpoints are documented in their own section below. Dashboard endpoints do not exist yet.
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/health` | public | Liveness check |
+| GET | `/auth/google` | public | Start Google sign-in (302) |
+| GET | `/auth/google/callback` | public | Google redirect target (302) |
+| GET | `/auth/me` | session | Current user |
+| POST | `/auth/logout` | public | Sign out |
+| POST | `/jobs` | session | Create a job |
+| GET | `/jobs` | session | Explore PUBLIC jobs |
+| GET | `/jobs/mine` | session | My Contributions |
+| GET | `/jobs/:id` | session | One visible job |
+| PATCH | `/jobs/:id` | session, creator | Edit a job (including visibility) |
+| DELETE | `/jobs/:id` | session, creator | Soft delete, optional `?reason=` |
+| POST | `/applications` | session | Bookmark a job |
+| GET | `/applications` | session | The caller's tracker |
+| GET | `/applications/:id` | session, owner | One application |
+| PATCH | `/applications/:id` | session, owner | Update status, notes, `appliedAt` |
+| DELETE | `/applications/:id` | session, owner | Remove from the tracker |
+| POST | `/extractions` | session | Start extracting a job page (202; 200 if one is already running for that URL) |
+| GET | `/extractions/:id` | session, owner | Poll an extraction task |
+| POST | `/extractions/:id/confirm` | session, owner | Save the reviewed draft as a job (201; 200 on repeat) |
 
 ### Health
 
@@ -292,4 +316,82 @@ Partial update; send at least one of:
 
 Hard-deletes the caller's own record, whatever its status. The shared job and other users' applications are untouched. Removing the record of a `PRIVATE` job does not give access to that job. Responds `200 { "success": true, "data": { "deleted": true } }`. Errors: `400 VALIDATION_ERROR`, `404 NOT_FOUND`.
 
-Endpoints for extraction and the dashboard will be documented here as each module is implemented.
+### Extraction
+
+Implemented on 2026-12-15 (decisions: `docs/DECISIONS.md` section J). Everything here is covered by the default test suite; the parts that need real Redis, Chromium or Gemini are covered by the opt-in integration suites (see `docs/PROJECT_STATUS.md`). Pages are read by a **separate worker process** (`npm run dev:worker`); with no worker running, tasks stay `QUEUED` and are reported as `FAILED` / `TASK_TIMEOUT` after about 5 minutes. Without `REDIS_URL`, `POST /api/extractions` answers `503`.
+
+URL-based extraction turns a job-page URL into a draft for the user to review. It never creates a Job by itself. All endpoints require a session, act only on the signed-in user's own tasks and never accept a user id. A task that is missing, expired or someone else's is `404 NOT_FOUND`, and expiry is enforced by the application on every read, not only by MongoDB's asynchronous cleanup. Manual job creation (`POST /api/jobs`) is unaffected by extraction and works for every URL, including restricted ones.
+
+The task object (never contains the user id or raw page content):
+
+```json
+{
+  "id": "665f1c2e9b1e8a0012340001",
+  "sourceUrl": "https://example.com/careers/backend-engineer",
+  "finalUrl": "https://example.com/careers/backend-engineer",
+  "status": "COMPLETED",
+  "stage": "COMPLETED",
+  "extractedData": {
+    "title": "Backend Engineer",
+    "company": "Acme",
+    "description": "Build APIs",
+    "applicationUrl": null,
+    "location": "Remote",
+    "employmentType": null,
+    "experience": null,
+    "salary": null,
+    "internshipDuration": null,
+    "skills": ["Node.js"],
+    "closingDate": null,
+    "usedAi": false,
+    "aiModel": null
+  },
+  "error": null,
+  "jobId": null,
+  "createdAt": "2026-12-15T10:00:00.000Z",
+  "updatedAt": "2026-12-15T10:00:20.000Z",
+  "expiresAt": "2026-12-16T10:00:00.000Z"
+}
+```
+
+- `status`: `QUEUED`, `PROCESSING`, `COMPLETED` or `FAILED`. `stage`: `QUEUED`, `URL_VALIDATED`, `OPENING_PAGE`, `EXTRACTING_METADATA`, `NORMALIZING`, `COMPLETED` or `FAILED`. There is no percentage progress.
+- `extractedData` is `null` until the task completes. Every field the page did not state is `null` (`skills` is `[]`); nothing is guessed. `usedAi` and `aiModel` say whether Gemini contributed.
+- `error` is `{ "code", "message" } ` when `FAILED`, otherwise `null`. The message is a fixed, user-safe sentence and always points to manual entry.
+- `jobId` is `null` until the task is confirmed.
+- `expiresAt` is 24 hours after creation, fixed.
+
+| `error.code` | Meaning |
+|---|---|
+| `SITE_RESTRICTED` | The site is on the restricted list (for example LinkedIn), `robots.txt` disallows the page, or permission could not be established reliably (fail closed), including after a redirect |
+| `ACCESS_RESTRICTED` | The page needs sign-in, shows a CAPTCHA or answered 401, 403, 429 or 999. Nothing is bypassed |
+| `URL_BLOCKED` | The address, or a redirect target, is not public (loopback, private, link-local, unsafe scheme or port) |
+| `PAGE_TIMEOUT`, `NAVIGATION_FAILED` | The page could not be loaded in time |
+| `UNSUPPORTED_CONTENT` | The URL is not an HTML page (a PDF or download, for example) |
+| `NOTHING_EXTRACTED` | The page loaded but title, company and description are all missing |
+| `TASK_TIMEOUT`, `WORKER_ERROR`, `QUEUE_UNAVAILABLE` | Processing did not finish, failed unexpectedly or could not be queued |
+
+#### `POST /api/extractions`
+
+Body: `{ "url": "<http(s) URL>" }` and nothing else. Checks the URL syntax, literal addresses and the restricted-domain list, then creates the task and queues it. The task stores the URL in canonical form with the fragment (`#...`) removed. Hostnames are resolved and validated later, by the worker, on every request (the API does not resolve DNS). Responds `202` with `{ "data": { "task": { ... } } }` (status `QUEUED`). If the user already has an unfinished task for the same URL, nothing new is created and that task is returned with `200`.
+
+Errors:
+
+| HTTP | Code | When |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | Body is not `{ url }` or the URL is malformed |
+| 400 | `URL_NOT_ALLOWED` | Loopback, private or link-local address, a port other than 80 or 443, an unsafe scheme, embedded credentials |
+| 422 | `SITE_RESTRICTED` | Restricted domain such as LinkedIn. No task is created. `details` is `{ "manualEntry": true }`: the client should offer the manual form with the URL prefilled |
+| 429 | `EXTRACTION_LIMIT_REACHED` | More than 2 unfinished tasks, or more than 20 tasks in 24 hours |
+| 503 | `EXTRACTION_UNAVAILABLE` | The queue is unavailable (for example Redis is down) |
+
+#### `GET /api/extractions/:id`
+
+Poll for progress (V1 uses polling, not WebSockets). Responds `200` with `{ "data": { "task": { ... } } }`. A task still unfinished after about 5 minutes is reported as `FAILED` with `TASK_TIMEOUT`. Errors: `400 VALIDATION_ERROR` (malformed id), `404 NOT_FOUND`.
+
+#### `POST /api/extractions/:id/confirm`
+
+The user's explicit confirmation. Body: the reviewed job fields, using the same rules as `POST /api/jobs` except that **`title`, `company` and `visibility` are required** (there is no default: nothing is published by accident) and **`sourceUrl` cannot be sent** (it is the task's URL). Requires a `COMPLETED` task of the caller. Creates the Job through the existing Jobs service and responds `201` with `{ "data": { "job": { ... } } }`. Confirming the same task again returns `200` with the same job and creates nothing.
+
+Errors: `400 VALIDATION_ERROR`; `404 NOT_FOUND` (missing, expired or not the caller's); `409 EXTRACTION_NOT_COMPLETED` (still queued, processing or failed); `409 EXTRACTION_ALREADY_CONFIRMED` (the confirmed job has since been deleted).
+
+Endpoints for the dashboard will be documented here when that module is implemented.

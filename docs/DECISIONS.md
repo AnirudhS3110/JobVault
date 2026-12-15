@@ -84,7 +84,7 @@ Per `CLAUDE.md`, changing a Docs-sourced decision requires explaining why and as
 
 ### B8. Environment configuration validated with Zod
 - **Source:** Assistant (approved plan); requirement from `CLAUDE.md` (secrets in env vars, provide `.env.example`).
-- **Detail:** `server/src/config/env.ts` parses `process.env`, exits at import time with a readable message if invalid, and exports a frozen `env`. Secrets are required with no defaults. `MONGODB_URI` was optional in the foundation step and became required once auth needed the database.
+- **Detail:** `server/src/config/env.ts` parses `process.env`, throws an `Error` listing the invalid variables when first imported (the process then exits through the uncaught exception; there is no `process.exit` call), and exports a frozen `env`. Secrets are required with no defaults. `MONGODB_URI` was optional in the foundation step and became required once auth needed the database.
 
 ### B9. No empty placeholder folders
 - **Source:** Assistant (approved plan).
@@ -241,6 +241,7 @@ Not yet exercised, but binding on upcoming work:
 - **Source:** Docs (`docs/DATABASE.md` §6, `docs/PRD.md` §3.4); status codes Assistant (approved plan).
 - **Detail:** enforced in `jobs.service.ts`; every query includes `deletedAt: null`. A job the caller may not see is `404`, never `403`, so private jobs do not reveal their existence. `403 FORBIDDEN` is used only on `PATCH`/`DELETE` when the job is PUBLIC (visible) but not the caller's. The write itself filters on `{ _id, createdBy, deletedAt: null }`, so a concurrent delete or ownership change cannot slip past the earlier check. Soft-deleted jobs are `404` even for their creator.
 - **Authentication:** all job routes require a session (`docs/PRD.md` §3.4: PUBLIC means visible to authenticated users).
+- **Unchanged by the Applications milestone:** holding an Application never makes a job visible (I1).
 
 ### H8. Input validation rules
 - **Source:** Assistant (approved plan).
@@ -288,8 +289,14 @@ Not yet exercised, but binding on upcoming work:
 
 ## I. Applications module (bookmarks and tracking)
 
+### I0. The Application is user-specific; the Job is shared
+- **Source:** Docs (`CLAUDE.md` architecture principles, `docs/PRD.md` §3.6 and §7, `docs/DATABASE.md` §3 and §6); implementation Assistant (approved plan).
+- **Detail:** per-user progress lives only in the `applications` collection (`server/src/modules/applications/application.model.ts`): `userId`, `jobId`, `status`, `savedAt`, `appliedAt`, `statusUpdatedAt`, `notes`, timestamps. A **unique compound index on `(userId, jobId)`** allows at most one record per user and job and lets many users track the same job independently. Bookmarking creates the record with status `SAVED` (the model default; `savedAt` and `statusUpdatedAt` start equal). The supported statuses are `SAVED`, `APPLIED`, `ASSESSMENT`, `INTERVIEW`, `OFFER`, `REJECTED`, `WITHDRAWN`. The `jobs` collection never stores a status, notes or any per-user data; a test checks this. The only per-user value in a Job response is the computed `application` summary (I4), which is not stored.
+- **Not done on purpose:** no `Application` field for dates other than `appliedAt` and no status history, because `docs/DATABASE.md` §3 defines none.
+
 ### I1. A tracked job the creator withdraws: the record stays, the job content does not
 - **Source:** User (planning discussion, 2026-12-15). The user first proposed letting existing trackers keep reading a job made PRIVATE, then chose **not** to amend the documented rule, so `docs/PRD.md` §3.4 and `docs/DATABASE.md` §6 ("PRIVATE is visible only to the creator") are unchanged.
+- **There is no visibility exception.** The alternative the user first proposed (users who already track a job made PRIVATE keep reading its details, losing access when they un-bookmark) was considered and **rejected**: it would have changed the agreed rule in `docs/PRD.md` §3.4 and `docs/DATABASE.md` §6. The two creator actions the user described map to existing behavior instead: "posted by mistake or no longer public" is `PATCH visibility: PRIVATE` (the job leaves Explore at once and only the creator can see it; trackers get `HIDDEN_BY_POSTER`), and "fake or misleading" is `DELETE ?reason=FAKE_OR_MISLEADING` (soft delete; trackers get `REMOVED` with that reason). A soft-deleted job can never be read, bookmarked or reached by any user, including through a tracker's record.
 - **Detail:** an Application is never deleted or hidden because its job was made PRIVATE or soft-deleted. Its owner keeps status, notes and dates and sees `availability`: `AVAILABLE`, `HIDDEN_BY_POSTER` (job is PRIVATE and not theirs) or `REMOVED` (soft-deleted, with the stored reason). For the last two `job` is `null`: no title, company or any other content. Holding an Application grants no access to a job; `getJob`, Explore and the creator rules are untouched. A hidden job becomes `AVAILABLE` again if its creator makes it PUBLIC; a removed job never does.
 - **Reason:** the user wanted trackers to learn that the posting was withdrawn without exposing a job its creator hid, and to keep their application history. A snapshot of title and company was offered and declined because it would retain text the creator withdrew and add fields to the agreed schema.
 - **Cost (accepted):** a card for a hidden or removed job cannot be recognised except from the user's own notes.
@@ -329,3 +336,76 @@ Not yet exercised, but binding on upcoming work:
 ### I10. Small refactors in Jobs
 - **Source:** Assistant (approved plan).
 - **Detail:** `jobs.service.ts` exports `resolveTrackedJobs` (one batched read of what a viewer sees for the jobs they track; it loads content only for jobs the viewer may see and only `deletedAt` and `deletionReason` for the rest), so the Applications service never builds job views itself. `jobs.validation.ts` exports the existing date schema (renamed `nullableDateField`) so `appliedAt` and `closingDate` share one rule. `jobs.service.ts` now imports the Application model (a model-only dependency; `applications.service.ts` imports `jobs.service.ts`, so there is no cycle).
+
+---
+
+## J. Extraction milestone (decided in planning, implemented 2026-12-15)
+
+These decisions were agreed before any extraction code was written, so the implementation could be checked against them. They are now implemented; where building it changed how a decision is carried out, that is recorded under **J10** at the end of this section. `docs/PROJECT_STATUS.md` says exactly what was verified and how.
+
+### J1. Restricted sites: LinkedIn is not extracted automatically in V1
+- **Source:** User (2026-12-15).
+- **Detail:**
+  - A URL on `linkedin.com` or any of its subdomains is rejected before anything is created: the API answers `422 SITE_RESTRICTED`, creates no `ExtractionTask`, queues nothing and never starts a browser. The message says automatic extraction is unavailable for that site and points the user to manual entry.
+  - `lnkd.in` (LinkedIn's short-link domain) is in the built-in list as well. **That one is an Assistant addition**, not separately requested; remove it if unwanted.
+  - The built-in list cannot be shortened by configuration. `EXTRACTION_BLOCKED_DOMAINS` can only add domains.
+  - The denylist is checked at API submit, again when the worker starts the task, on every browser request (a main-frame request or redirect to a denylisted host fails the task `SITE_RESTRICTED`; a denylisted subresource is silently aborted) and on the final URL.
+  - Manual entry is independent of extraction: `POST /api/jobs` accepts a LinkedIn `sourceUrl` because nothing is fetched from it.
+- **Reason:** LinkedIn's `robots.txt` (first lines read on 2026-12-15) says automated access without LinkedIn's express permission is strictly prohibited. During planning, before this decision, two plain unauthenticated requests were made to the user-supplied job URL to learn whether it was public (the second returned an empty body, cause unknown), and `robots.txt` was read once. No cookies, no Playwright, no further requests. Which job fields could be extracted reliably was deliberately not established.
+- **Rule:** do not weaken this to improve extraction coverage.
+
+### J2. robots.txt is respected for every other site; failure to establish permission fails closed
+- **Source:** User; mechanics Assistant (approved).
+- **Detail:** before the worker opens a page it reads `robots.txt` for the page's origin, for the first URL and for every main-frame redirect hop (a disallowed iframe navigation is only aborted). Matching follows RFC 9309: `User-agent` groups with our token `JobVaultBot` (else `*`), `Allow`/`Disallow`, `*` and `$`, longest match wins, `Allow` wins a tie. Our own small parser, so the fail-closed rules stay under our control.
+  - `200` and parsed: apply the rules.
+  - `404` or `410`: no `robots.txt` exists, so no restriction (RFC 9309). **Treated as approved** by the user's instruction to keep the other proposed decisions unchanged; reopen if wanted.
+  - **Everything else fails closed with `SITE_RESTRICTED`:** `401`/`403`, `429`/`5xx`, timeout, network error, oversize, an HTML or unparseable body, a failed address check on the `robots.txt` fetch itself.
+  - Both `http` and `https` origins are supported identically: one shared pinned DNS lookup (all addresses must be public, connection only to the validated IP), the same redirect revalidation (at most 3 hops), 5 s timeout, 512 KiB cap, `text/*` only.
+  - Successful parses are cached in memory per worker for 1 hour (at most 500 origins); failures are never cached.
+  - The worker uses an honest user-agent (`JobVaultBot/1.0`); no spoofing, cookies, stealth tooling or CAPTCHA solving. `Crawl-delay` is not individually honoured (`docs/KNOWN_ISSUES.md`); one page load per task plus a global worker rate limit apply.
+
+### J3. Process and database boundary between the API and the worker
+- **Source:** Docs (`docs/ARCHITECTURE.md` §2, §8); stated explicitly by the User.
+- **Detail:** the API and the worker communicate **only through BullMQ and Redis**; the queue payload is `{ taskId }` and nothing else. The worker may access MongoDB for `ExtractionTask` lifecycle data only (`status`, `stage`, `finalUrl`, `extractedData`, `errorCode`, `errorMessage`; it never writes `userId`, `jobId` or `expiresAt`). **The worker must never create, read or modify Job or Application records.** A Job is created exclusively by the existing Jobs service (`createJob`), called from the confirm endpoint. Planned enforcement: an ESLint `no-restricted-imports` rule for the worker and processor files, a test that processing a task leaves `jobs` empty, and import review.
+
+### J4. A dedicated, idempotent confirm endpoint
+- **Source:** User (chose it over reusing `POST /api/jobs`); details Assistant (approved plan).
+- **Detail:** `POST /api/extractions/:id/confirm` takes the reviewed fields with `title`, `company` and **`visibility` all required**. This keeps `docs/DECISIONS.md` H12 (nothing is published by accident) by making it impossible to omit the choice instead of defaulting it. `sourceUrl` comes from the task, never from the client. The task is claimed atomically by setting `jobId` to a pre-generated id (only while `jobId` is null), then `createJob` is called with that id (a small additive option on `createJob`; a duplicate key means the job already exists). First call `201`, repeat `200` with the same job; a retry after a crash between claim and creation creates the missing job. Manual `POST /api/jobs` is unchanged.
+- **Reason:** confirmation must be idempotent, and the server can only know a task was already confirmed if it records the link.
+
+### J5. Task expiry is enforced by the application, not by the MongoDB TTL index
+- **Source:** User.
+- **Detail:** every extraction query includes `expiresAt > now`: reads, the confirm claim, the active-task limit, the daily cap, same-URL de-duplication and the worker's claim. An expired task that MongoDB has not yet deleted is `404` and is never processed or confirmed. The TTL index only cleans up. `expiresAt` is always set (`createdAt + 24 h`, fixed), although `docs/DATABASE.md` §4 allows null. There is no delete endpoint (deleting would let a user reset the daily cap).
+
+### J6. SSRF: a pinning proxy sits between Chromium and the network
+- **Source:** User (approved after asking why it is needed); Assistant design.
+- **Reason:** Playwright routing sees only URLs and host names. Chromium resolves DNS itself after the route handler approved a request, so a host name can pass the check with a public address and then resolve to `127.0.0.1` or `169.254.169.254` (DNS rebinding). Reading the connected address afterwards is too late, `--host-resolver-rules` is static per browser, and only a component in the path can resolve, validate and connect to the same address.
+- **Detail:** one small function (a Node `http` server handling forwarding and `CONNECT`, about 150 lines) that reuses the same pinned lookup as the `robots.txt` fetch, applies the denylist per host and caps bytes per task. HTTPS stays end to end through `CONNECT`. `page.route` stays as a first layer. No further networking abstraction.
+
+### J7. Gemini: two configurable models, bounded fallback, no quota assumptions
+- **Source:** User (models and ordering); error handling Assistant (approved plan).
+- **Detail:** primary `GEMINI_MODEL_PRIMARY` (the user's value: `gemini-3.8-flash`), fallback `GEMINI_MODEL_FALLBACK` (`gemini-3.5-flash-lite`), then deterministic extraction. The user states these IDs are verified against Google's current model documentation; the Assistant has not checked them. No model name appears in application code. AI is enabled only when the key and the primary model are both set.
+  - `401`, `403`, or `400` with an invalid-key reason: account-wide; no fallback model, an in-process breaker disables AI for 15 minutes.
+  - `429`: scope unknown. A retry delay of 5 s or less gets one retry on the same model; otherwise the model cools down for 5 minutes and **one** probe of the fallback is made (skipped if the error identifies a project or account quota); a second `429` stops the chain.
+  - `500`/`503`/`504`/network/timeout: exponential backoff with jitter (about 1 s then 2 s, capped at 4 s), at most 2 attempts per model, then the next model once.
+  - `404` (unknown model): next model. Other `400`, safety block or output failing Zod: next model once.
+  - Bounds: 4 calls and 30 s per task, 15 s per call. AI problems never fail a task and never cause BullMQ retries.
+  - Input is page text only (about 20,000 characters, no URL, no user data); output is Zod-validated and each string must occur in the page text, otherwise it becomes `null`; JSON-LD wins; AI never writes the description. The key lives only in the worker's environment, never in a queue payload, the database or a log.
+- **Not assumed:** that either model has free-tier access, that the two have independent quotas, or that switching models resolves a `429`. The actual quotas and availability must be checked in the user's own Google AI Studio project.
+
+### J8. Redis runs in Docker; the API works without it
+- **Source:** User (Docker Desktop installed 2026-12-15).
+- **Detail:** a committed `docker-compose.yml` runs `redis:7` with AOF persistence, `maxmemory-policy noeviction` (BullMQ requires it), a memory cap, a named volume and the port bound to `127.0.0.1:6379`. Local URL `redis://localhost:6379`. `REDIS_URL` is optional for the API (without it only the extraction endpoints answer `503 EXTRACTION_UNAVAILABLE`) and required for the worker. The producer connection must fail fast rather than queue commands while Redis is down. Redis is not installed on Windows.
+
+### J9. Limits and task fields beyond `docs/DATABASE.md` §4
+- **Source:** Assistant (approved plan); the User kept these when asked to leave the other decisions unchanged.
+- **Detail:** at most 2 active tasks and 20 tasks per 24 hours per user (counted from the tasks themselves, enforced in the extraction service; there is still no global rate limiter, see `docs/KNOWN_ISSUES.md`). Additions to `ExtractionTask`: `finalUrl`, `errorCode`, `jobId`; `expiresAt` always set. `docs/DATABASE.md` is updated when the model is implemented. A task a worker never finished is reported `FAILED TASK_TIMEOUT` when it is next read after 5 minutes.
+
+### J10. What building it changed or added (2026-12-15)
+- **Redirects are followed by our own code, not by Chromium.** Playwright does not run `page.route` handlers for the redirect legs of a navigation (checked with a throw-away script: only the first request was routed, whether it was continued or fetched). The planned per-hop check would therefore have been silently skipped. The page fetcher now handles every main-frame navigation itself: it fetches with automatic redirects off, authorizes each `Location` (restricted domains, then `robots.txt`) **before** requesting it, and only then lets the browser load the last validated URL. Consequence: when a page redirects, the final URL is requested twice (once to learn it, once by the browser); a page that does not redirect is requested once. The pinning proxy still guards every connection, including the ones made by `route.fetch`. With the hop check removed, 4 integration tests fail.
+- **A timeout is not retried on the same model.** The plan allowed two attempts per model for temporary errors; for a call that hung until its 15 s timeout, a second attempt would use up the whole 30 s budget before the fallback model is tried. Timeouts move straight to the next model; `5xx` and network errors keep the backoff and one retry. After a first `429` the fallback probe gets no short retry of its own: a second `429` ends the chain.
+- **Placeholder and half-configured Gemini settings are startup errors** (key still `your-gemini-api-key`, or a key without `GEMINI_MODEL_PRIMARY`); an empty key just disables AI.
+- **The stored `sourceUrl` is the canonical URL with the fragment removed** (a small deviation from "as submitted"), which is also what same-URL de-duplication compares.
+- **Test-only knobs:** `allowedPorts` (API router and processor) and the proxy/robots DNS policy exist only so integration tests can use a local fixture server; production code never sets them. `selfsigned` is a dev dependency for throw-away test certificates.
+- **Accepted small race:** the per-user active/daily limit check is not atomic with task creation, so two simultaneous submissions can exceed a limit by one.
+- **Failure text:** every failed task carries one of a fixed set of sentences (`extraction.messages.ts`); raw errors, URLs and queue or driver messages are never stored or returned.

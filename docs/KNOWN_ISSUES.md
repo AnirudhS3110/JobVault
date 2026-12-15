@@ -1,6 +1,6 @@
 # JobVault — Known Issues, Unverified Behavior and Pending Setup
 
-Last updated: 2026-12-15 (after the Applications milestone, commit `9eb7bde`). Items are grouped by how certain we are. "Verified" means observed running; "unverified" means reasoned about or not exercised.
+Last updated: 2026-12-15 (after the extraction milestone; not yet committed). Items are grouped by how certain we are. "Verified" means observed running; "unverified" means reasoned about or not exercised.
 
 ## 1. Unverified behavior (highest priority)
 
@@ -35,7 +35,7 @@ Last updated: 2026-12-15 (after the Applications milestone, commit `9eb7bde`). I
 
 ### 2.1 Intermittent Vitest failures (cause unknown; under investigation)
 
-**Status: unresolved. The root cause has not been found, and no fix has been verified.** Two distinct failure modes have been seen. They may or may not share a cause. None of them was ever traced to application code: every failing run was followed by passing runs with no source change.
+**Status: unresolved. The root cause has not been found, and no fix has been verified.** Three distinct failure modes have been seen (A and B before the Applications milestone, C during the final documentation audit). They may or may not share a cause. None of them was ever traced to application code: every failing run was followed by passing runs with no source change.
 
 #### Failure mode A: "Vitest failed to find the runner" / "no tests"
 
@@ -74,12 +74,32 @@ Last updated: 2026-12-15 (after the Applications milestone, commit `9eb7bde`). I
 - **Context.** It happened on the first `npm test` after `rm -rf dist; npm run build` (preceded by typecheck and lint in the same shell command). The next two runs passed (8 files, 129 tests).
 - **Relationship to mode A is unknown.** It is a different error, but it shares the pattern: it followed heavy file or CPU activity and cleared by itself.
 
+#### Failure mode C: all tests pass, but two unhandled `MongoClientClosedError` rejections make the run exit 1 (first seen 2026-12-15, after the Applications commits)
+
+- **Exact symptom.** `npm test` printed `Vitest caught 2 unhandled errors during the test run` and exited with code **1** although every test passed:
+  ```
+  Unhandled Rejection
+  MongoClientClosedError: Operation interrupted because client was closed
+   ❯ ConnectionPool.closeCheckedOutConnections node_modules/mongodb/lib/cmap/connection_pool.js:315:26
+   ❯ ... MongoClient.close ... NativeConnection.doClose ... NativeConnection.close node_modules/mongoose/lib/connection.js:1257:15
+  This error originated in "src/app.test.ts" test file. It doesn't mean the error was thrown inside the file itself, but while it was running.
+   Test Files  12 passed (12)
+        Tests  265 passed (265)
+       Errors  2 errors
+  ```
+  The same error was reported twice, both attributed to `src/app.test.ts` (the 5-test health and error-handling file), in the stack of `mongoose.disconnect()` called by `stopTestDatabase()` at the end of the file.
+- **Context.** Third full `npm test` of the audit session, after `typecheck`, `lint`, `build` and `rm -rf dist`; it started 5 seconds after a run that passed (exit 0, 17:37:25 and 17:37:30). The run after it passed (exit 0, 17:37:48) with no source change in between. No source file had been modified since commit `9eb7bde`.
+- **Not yet understood.** The error means an operation was still in flight when the Mongoose connection was closed. A **hypothesis, not tested**: `src/app.test.ts` calls `createApp()` three times (once per test), unlike the other test files, which call it once in `beforeAll` and then do much more database work. Each call builds a connect-mongo `MongoStore`, and with its default `autoRemove: 'native'` the store issues an un-awaited `createIndex({ expires: 1 })` on the `sessions` collection as soon as the client connects (`node_modules/connect-mongo/dist/index.mjs`, around lines 187-201). If the last of those is still running when the file's final test ends and `afterAll` calls `mongoose.disconnect()`, the driver aborts it with `MongoClientClosedError`. This would also be harmless in production (the call is fire and forget at startup), but it is not confirmed. Whether this existed before the Applications milestone is unknown: it was simply never observed in earlier runs. `app.test.ts`, `app.ts` and `session.ts` are not changed by that milestone apart from `app.ts` mounting one more router.
+- **Consequence.** A passing summary can still come with exit code 1 here, so CI or a script that checks the exit code would fail; read the `Errors` line, not only the test counts.
+- **Full output** of the failing run was saved at `C:\Users\HP\AppData\Local\Temp\claude\s\573854361240\scratchpad\audit-test-2.txt` (a temporary session folder that may be cleared; the excerpt above is the relevant part).
+
 #### Hypotheses (NONE confirmed)
 
 1. **OneDrive sync or antivirus file locking.** The repository is under `OneDrive\Desktop`; freshly written files (new tests, `dist/`) might be briefly locked or re-stamped while Vitest loads them or `mongod` starts. **This is only a hypothesis, not a confirmed cause.** Not tested.
 2. **Parallel `mongod` start-up contention.** Each test file starts its own in-memory MongoDB (`server/src/test/database.ts`), so a full run launches 8 `mongod` processes at once. This could explain mode B; it does not obviously explain mode A, which also failed with a single test file (one `mongod`) and before any database was reached.
 3. **A stale or half-written Vitest/Vite cache** under `server/node_modules/.vite` or `server/node_modules/.vitest-cache` (a stale cache caused total test failure once before, see section 6). Not tested.
 4. **A Vitest 5.1.2 bug.** The error text itself suggests this as a possibility. Not investigated.
+5. **Teardown race in mode C** (see its section): closing the Mongoose connection while a session-store operation is still running. Not tested; would be checked by awaiting the session store's readiness before `createApp()` returns or in the test's `afterAll`, which would be a code or test change and was deliberately **not** made.
 
 #### Proposed diagnostic steps (none has been done; none is a confirmed fix)
 
@@ -104,6 +124,8 @@ Append every future occurrence and every diagnostic attempt here. Passing runs a
 | 2026-12-15 | Wrote `jobs.routes.test.ts`, ran typecheck and lint | `npx vitest run src/modules/jobs/jobs.routes.test.ts` (4 times) | Mode A: 1 file failed each time | The next full `npm test` passed (8 files, 129 tests); the same single-file command then passed (23 tests). No source change in between |
 | 2026-12-15 | `typecheck`, `lint`, `rm -rf dist && npm run build` | `npm test` (3 times) then `npx vitest run` | Mode A: 8 of 8 files failed each time | Next runs passed with `dist/` present and again with it removed. No source change in between |
 | 2026-12-15 | `typecheck`, `lint`, `build`, `rm -rf dist` | `npm test` (first run) | Mode B: `job.model.test.ts` failed with `Instance failed to start within 10000ms`, 9 skipped, 23.8 s | Next 2 runs passed (8 files, 129 tests). No source change in between. Occurred during the documentation update after commit `b79d738` |
+| 2026-12-15 | `typecheck`, `lint`, `build`, `rm -rf dist`, then a passing `npm test` (12 files, 265 tests, exit 0) | `npm test` (second run), HEAD `7dcbc6a` | Mode C: 12 files and 265 tests passed, but `Errors  2 errors`: two `MongoClientClosedError: Operation interrupted because client was closed` attributed to `src/app.test.ts`; **exit code 1**, 3.9 s | Rerun once: passed (exit 0, no errors). No source change in between and none made in response. Run 1 of the same session also passed |
+| 2026-12-15 (extraction milestone) | Had just created a new test file each time: `extraction.routes.test.ts` (2 runs), `gemini.*.test.ts` (2 runs, several files at once; the error was `Cannot read properties of undefined (reading 'config')` at the first `describe`), `guarded-proxy.test.ts` (2 runs, also with `--pool=forks`), `page-fetcher.integration.test.ts` (2 runs), `extraction.e2e.integration.test.ts` (1 run) | `npm test -- <path>`, `npx vitest run <path>`, `npm run test:integration -- <name>` | Mode A (same "failed to find the runner" text, or the `config` variant): the new file reported `0 test` | In every case a later run of the same command passed or ran normally, but not always without edits in between (for the route file I fixed a real test bug first). Files that failed together run singly passed. Seems to hit **newly created test files on their first one or two runs**; not seen on existing files in the full suite (32 files, 840 tests passed). Cause still unknown. Not caused by `dist/` or the new dependencies (it happened before they were installed) |
 
 ### 2.2 First run downloads a large binary
 - `mongodb-memory-server` downloads MongoDB 8.3.16 (about 880 MB) into `server/node_modules/.cache/mongodb-memory-server` on the first run. The cache is keyed to the working directory; running the in-memory server from a different directory starts a fresh download. A fresh checkout or CI will need network access and time (`hookTimeout` is 120 s).
@@ -138,9 +160,29 @@ Append every future occurrence and every diagnostic attempt here. Passing runs a
 - **Jobs: soft-deleted jobs are kept forever.** There is no purge, restore or retention policy. They are invisible to the API but remain in MongoDB with their content.
 - **Jobs: offset pagination.** `page`/`limit` can skip or repeat an item if jobs are created or deleted between page requests. The stable `createdAt`+`_id` ordering prevents reordering but not that.
 
+### Extraction (implemented 2026-12-15)
+
+Limitations and unverified assumptions (`docs/DECISIONS.md` section J). Items that were only assumptions before are updated with what the integration runs showed.
+
+- **LinkedIn automatic extraction is unsupported in V1, by decision.** LinkedIn URLs (and `lnkd.in`) are refused with `SITE_RESTRICTED` before any task is created; users add those jobs manually. The restriction must not be weakened to improve coverage. Other sites that disallow automated access in `robots.txt`, and any site where `robots.txt` cannot be read reliably, are refused the same way, so some sites will always need manual entry. Sites with no `robots.txt` (404 or 410) are treated as unrestricted.
+- **LinkedIn availability was probed once, before the decision.** Two plain unauthenticated requests to a user-supplied LinkedIn job URL returned HTTP 200 with a login-oriented page and then an empty body; the reason for the empty body is unknown. Nothing further was requested and no extraction quality was assessed.
+- **`Crawl-delay` is not honoured individually.** The worker loads one page per task and applies a global rate limit, but it does not read per-site `Crawl-delay` values.
+- **Gemini availability is outside our control, and quotas are unverified.** The user-supplied model IDs `gemini-3.8-flash` (primary) and `gemini-3.5-flash-lite` (fallback) were called with the user's key on 2026-12-15 and both exist. The primary returned `503 UNAVAILABLE` ("high demand") and later a 15 s timeout in the first runs, then answered normally (including a real extraction that used it); the fallback answered every time. No assumption is made about free-tier access, quotas, or that the two models have separate quotas: check your own Google AI Studio project. The fallback chain exists for exactly this.
+- **Page text sent to Gemini leaves the system.** Only up to about 20,000 characters of public page text, with no URL and no user data, but it is sent to Google when AI is enabled. Extraction works without it.
+- **Verified by opt-in integration runs on 2026-12-15 (Windows 11, Docker Redis 7.4, Chromium from Playwright 1.66):** the BullMQ producer against real Redis; the whole pipeline (API, queue, worker runtime, real Chromium, local fixture site, MongoDB, confirm); redirects, PDFs, downloads, slow pages and blocked subresources in real Chromium; and one real public job page. **Not verified:** HTTPS through the pinning proxy (`CONNECT` is only tested with a plain TCP tunnel; real HTTPS pages worked in the one real-page run), graceful worker shutdown on `SIGTERM` (Windows kills the process abruptly in the smoke test), running the worker in Docker or on a Linux host, Chromium sandbox settings on a server, and anything about a busy queue (concurrency above one task, retries after a real crash).
+- **No global rate limiting yet.** Extraction is limited to 2 unfinished tasks and 20 tasks per 24 hours per user, enforced in its service. Every other endpoint is still unthrottled.
+- **Extracted text is untrusted.** Extracted fields come from arbitrary web pages and are returned for the user to review. The frontend must render them as plain text.
+- **Company is only read from structured data.** Without schema.org `JobPosting` data the company is `null` unless Gemini finds it in the page text; `og:site_name` is deliberately not used because on job boards it names the board. `applicationUrl` is never extracted automatically (an "Apply" link is too easy to get wrong); the user pastes it.
+- **Redirected pages are requested twice** (see `docs/DECISIONS.md` J10): once by our redirect check, once by the browser. Pages without redirects are requested once.
+- **Subframe navigations are checked by the URL guard only**, not against `robots.txt` (an iframe is not the page being extracted).
+- **Large or heavy pages:** HTML is read up to about 2 MB and a task may transfer at most 15 MB through the proxy; text sent to Gemini is capped at about 20,000 characters, so a very long posting may lose its tail for AI purposes.
+- **A running worker consumes the real `extraction` queue.** Any worker connected to the same Redis takes jobs from tests that use that queue (the Redis producer integration test). Stop workers you start; on Windows, killing the `npx` shell does not stop the Node process under it. The end-to-end test uses a unique queue name and is not affected.
+- **Gemini primary model was unreliable on 2026-12-15** (503 "high demand", then 20 s timeouts; the fallback answered every time), so `npm run test:integration` fails its primary-model connectivity test while that lasts. Not a code defect.
+- **Per-task expiry vs MongoDB cleanup.** Expired tasks are hidden by the application immediately but removed by MongoDB's TTL monitor later; a short delay before deletion is expected.
+
 ## 4. Technical debt and limitations
 
-- **Nothing after the `initial` commit has been pushed.** The `origin` remote points to the user's GitHub repository (`AnirudhS3110/JobVault`); local `main` is ahead of `origin/main` by every commit made in this project, including auth (`7685d6d`) and Jobs (`3e9fb1b`, `b79d738`). The assistant has not pushed anything; pushing is the user's decision (see `docs/PROJECT_STATUS.md` §2).
+- **Nothing after the `initial` commit has been pushed.** The `origin` remote points to the user's GitHub repository (`AnirudhS3110/JobVault`); local `main` is ahead of `origin/main` (still at `d497706 initial`) by every commit made in this project: 9 commits at HEAD `7dcbc6a`, including auth (`7685d6d`, `e574ca9`), Jobs (`3e9fb1b`, `b79d738`) and Applications (`9eb7bde`, `7dcbc6a`). The assistant has not pushed anything; pushing is the user's decision (see `docs/PROJECT_STATUS.md` §2).
 - **Database lookup on every authenticated request.** `deserializeUser` loads the user from MongoDB each time a request carries a session. Fine at V1 scale; revisit if it matters.
 - **Session store coupling.** `createApp()` needs an established Mongoose connection and cannot be built without one. Tests therefore all start a database, even for health checks.
 - **Unique-index timing.** The `users` unique indexes (`googleId`, `email`) are built by Mongoose's default `autoIndex`. Duplicate protection during the first moments of a brand-new database depends on the indexes existing; the service also re-reads on duplicate-key errors. Consider explicit index creation (`Model.init()` or migrations) for deployment.
@@ -153,7 +195,10 @@ Append every future occurrence and every diagnostic attempt here. Passing runs a
 - **npm install warning:** npm reports `esbuild`'s postinstall script is not covered by `allowScripts`. Everything (tsx, vitest) works, so this is only a warning so far.
 - **Platform coverage:** developed and verified on Windows 11 with Node v26.15.0 and npm 11.21.3 only. There is no `engines` field, no CI, and no Docker setup.
 - **Line endings:** no `.gitattributes`; Git warns "LF will be replaced by CRLF" on Windows. Harmless but noisy; add `.gitattributes` if it becomes a problem.
-- **Docs coverage:** `docs/API.md` documents health, auth, jobs and applications; extraction and dashboard contracts do not exist yet.
+- **Docs coverage:** `docs/API.md` documents health, auth, jobs and applications as built; extraction is documented there as built; the dashboard contract does not exist yet.
+- **Stale comment in source:** `server/src/config/database.ts` still says `connectDatabase` is "Not called during server startup yet; the first database-backed feature will wire it in", but `server.ts` has called it since authentication. Documentation-only inaccuracy in a code comment; not fixed because this audit did not touch application source.
+- **`client/` is a template, not a started frontend.** `client/src/App.tsx` is the stock Vite counter page. `client/package.json` already lists `axios`, `react-hook-form`, `react-router-dom`, `tailwindcss`, `@tailwindcss/vite` and `zod`, but not TanStack Query, and there is no shadcn/ui setup (`components.json`), both of which `CLAUDE.md` names. Nothing in `client/` has been verified against the backend.
+- **Environment validation throws at import time.** `server/src/config/env.ts` throws an `Error` with the list of invalid variables when it is first imported; the process then exits through the uncaught exception. There is no `process.exit` call, and any test or tool that imports app code without the variables set fails at import.
 - **Jobs now depend on the Application model:** `jobs.service.ts` imports `application.model.ts` to attach the caller's `application` summary (and `applications.service.ts` imports `jobs.service.ts`). It is a model-only dependency with no import cycle, but a change to the Application collection can affect every Jobs list.
 - **Product detail not defined in docs:** the "basic user profile" in `docs/PRD.md` §3.1 has no spec beyond what `GET /api/auth/me` returns.
 
@@ -167,7 +212,7 @@ None of this exists in the repository or has been done by the assistant. `server
 4. **Create `server/.env`** from `server/.env.example` and fill in `MONGODB_URI`, `SESSION_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`; adjust `CLIENT_URL`, `PORT`, `GOOGLE_CALLBACK_URL` if not using the defaults. Never commit it (it is git-ignored).
 5. **Production later:** production values for `CLIENT_URL` and `GOOGLE_CALLBACK_URL`, an additional authorized redirect URI in Google Cloud, HTTPS, and a resolution of the cross-site cookie question in section 3.
 6. **Frontend later:** the Axios client must send credentials (`withCredentials: true`) and navigate the browser (not XHR) to `/api/auth/google` to sign in.
-7. **Future modules** will need their own configuration: Redis, Gemini API key and a Playwright-capable host for extraction.
+7. **Extraction (built; what you still need to do):** Docker Desktop is installed and was verified on 2026-12-15 (Docker 29.10.2, Compose v5.8.1); Redis runs from the committed `docker-compose.yml` (`docker compose up -d redis`; `docs/DECISIONS.md` J8). **Rotate the Gemini key**: it was pasted into the tracked `server/.env.example` and shown in the chat on 2026-12-15 (it never reached a commit and the file was restored to a placeholder, but it appeared in the conversation). Keep it only in the git-ignored `server/.env`, together with `GEMINI_MODEL_PRIMARY` and `GEMINI_MODEL_FALLBACK`; check model availability and quotas in your own Google AI Studio project. Chromium for Playwright is installed with `npx playwright install chromium` (it is stored in your user profile, not in the project). Run the worker next to the API with `npm run dev:worker`. A production host for the worker must be able to run Chromium and reach Redis and MongoDB.
 
 ## 6. Resolved during development (for context)
 

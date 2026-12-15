@@ -2,15 +2,21 @@ import { MutationObserver } from '@tanstack/react-query'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { authKeys } from '@/features/auth/auth-api'
 import { apiGet, apiPost } from '@/services/api-client'
 import { meServerError, meSignedIn, meSignedOut, testUser, unauthorizedEnvelope } from '@/test/auth-handlers'
+import { dashboardOk } from '@/test/dashboard-handlers'
 import { server } from '@/test/msw-server'
 import { renderApp } from '@/test/render'
 
 const loginHeading = () => screen.findByRole('heading', { level: 1, name: 'Sign in to JobVault' })
-const homeHeading = () => screen.findByRole('heading', { level: 1, name: 'Welcome, Jane' })
+const dashboardHeading = () => screen.findByRole('heading', { level: 1, name: 'Dashboard' })
+
+// The signed-in landing page is the dashboard, which asks for its numbers (unhandled requests fail the test).
+beforeEach(() => {
+  server.use(dashboardOk())
+})
 
 // Sign out lives in the user menu (docs/DECISIONS.md section O): open it, then pick the item.
 const openUserMenu = () => userEvent.click(screen.getByRole('button', { name: /Jane Doe/ }))
@@ -25,21 +31,20 @@ describe('route guards', () => {
     expect(router.state.location.pathname).toBe('/login')
   })
 
-  it('shows the protected home page, with the user, when there is a session', async () => {
+  it('shows the protected dashboard, with the user, when there is a session', async () => {
     server.use(meSignedIn())
     const { router } = renderApp('/')
 
-    expect(await homeHeading()).toBeInTheDocument()
+    expect(await dashboardHeading()).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/')
     expect(screen.getByText('Jane Doe')).toBeInTheDocument()
-    expect(screen.getByText('Signed in as jane@example.com')).toBeInTheDocument()
   })
 
   it('sends a signed-in user from /login to /', async () => {
     server.use(meSignedIn())
     const { router } = renderApp('/login')
 
-    expect(await homeHeading()).toBeInTheDocument()
+    expect(await dashboardHeading()).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/')
   })
 
@@ -71,12 +76,12 @@ describe('route guards', () => {
   it('shows the session again after a reload (a fresh app with the same cookie-backed answer)', async () => {
     server.use(meSignedIn())
     const first = renderApp('/')
-    expect(await homeHeading()).toBeInTheDocument()
+    expect(await dashboardHeading()).toBeInTheDocument()
     first.unmount()
 
     renderApp('/')
 
-    expect(await homeHeading()).toBeInTheDocument()
+    expect(await dashboardHeading()).toBeInTheDocument()
     expect(screen.getByText('Jane Doe')).toBeInTheDocument()
   })
 })
@@ -119,7 +124,7 @@ describe('session check failures', () => {
 
     await userEvent.click(retry)
 
-    expect(await homeHeading()).toBeInTheDocument()
+    expect(await dashboardHeading()).toBeInTheDocument()
   }, SLOW_TEST_TIMEOUT)
 })
 
@@ -170,7 +175,7 @@ describe('logout', () => {
       }),
     )
     const { router, queryClient } = renderApp('/')
-    await homeHeading()
+    await dashboardHeading()
     queryClient.setQueryData(['jobs', 'mine'], { items: ['private job'] })
 
     await openUserMenu()
@@ -194,7 +199,7 @@ describe('logout', () => {
       }),
     )
     renderApp('/')
-    await homeHeading()
+    await dashboardHeading()
     await openUserMenu()
     await userEvent.click(await signOutItem())
 
@@ -215,7 +220,7 @@ describe('logout', () => {
       ),
     )
     const { router } = renderApp('/')
-    await homeHeading()
+    await dashboardHeading()
 
     await openUserMenu()
     await userEvent.click(await signOutItem())
@@ -231,20 +236,20 @@ describe('a rejected session in any other call', () => {
   it('signs the user out when a query gets 401 UNAUTHORIZED', async () => {
     server.use(meSignedIn(), http.get('*/api/jobs', () => unauthorizedEnvelope()))
     const { router, queryClient } = renderApp('/')
-    await homeHeading()
-    queryClient.setQueryData(['dashboard'], { counts: {} })
+    await dashboardHeading()
+    queryClient.setQueryData(['applications', 'list'], { applications: [] })
 
     await queryClient.fetchQuery({ queryKey: ['jobs', 'explore'], queryFn: () => apiGet('/jobs'), retry: false }).catch(() => undefined)
 
     expect(await loginHeading()).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/login')
-    expect(queryClient.getQueryData(['dashboard'])).toBeUndefined()
+    expect(queryClient.getQueryData(['applications', 'list'])).toBeUndefined()
   })
 
   it('signs the user out when a mutation gets 401 UNAUTHORIZED', async () => {
     server.use(meSignedIn(), http.post('*/api/applications', () => unauthorizedEnvelope()))
     const { queryClient } = renderApp('/')
-    await homeHeading()
+    await dashboardHeading()
 
     await new MutationObserver(queryClient, { mutationFn: () => apiPost('/applications', { jobId: 'j1' }) })
       .mutate()
@@ -263,12 +268,12 @@ describe('a rejected session in any other call', () => {
       http.get('*/api/jobs', () => HttpResponse.json({ success: false, error: { code, message: 'x' } }, { status })),
     )
     const { router, queryClient } = renderApp('/')
-    await homeHeading()
+    await dashboardHeading()
 
     await queryClient.fetchQuery({ queryKey: ['jobs', 'explore'], queryFn: () => apiGet('/jobs'), retry: false }).catch(() => undefined)
 
     expect(router.state.location.pathname).toBe('/')
-    expect(screen.getByRole('heading', { level: 1, name: 'Welcome, Jane' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
     expect(queryClient.getQueryData(authKeys.me)).toEqual(testUser)
   })
 })

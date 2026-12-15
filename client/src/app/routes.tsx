@@ -1,8 +1,8 @@
 import type { RouteObject } from 'react-router-dom'
-import { HomePage } from '@/app/pages/home-page'
 import { NotFoundPage } from '@/app/pages/not-found-page'
 import { LoginPage } from '@/features/auth/login-page'
 import { ProtectedRoute, PublicOnlyRoute } from '@/features/auth/route-guards'
+import { DashboardPage } from '@/features/dashboard/dashboard-page'
 import { AppShell } from '@/layouts/app-shell'
 import { PublicLayout } from '@/layouts/public-layout'
 import { RootLayout } from '@/layouts/root-layout'
@@ -36,7 +36,7 @@ export const routes: RouteObject[] = [
       {
         element: <ProtectedRoute />,
         children: [
-          { element: <AppShell />, children: [{ index: true, element: <HomePage /> }, ...developmentRoutes] },
+          { element: <AppShell />, children: [{ index: true, element: <DashboardPage /> }, ...developmentRoutes] },
         ],
       },
       { element: <SiteLayout />, children: [{ path: '*', element: <NotFoundPage /> }] },

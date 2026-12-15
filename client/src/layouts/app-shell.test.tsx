@@ -1,9 +1,10 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { THEME_STORAGE_KEY } from '@/lib/theme'
 import { meSignedIn, meSignedOut } from '@/test/auth-handlers'
 import { setViewport } from '@/test/browser-stubs'
+import { dashboardOk } from '@/test/dashboard-handlers'
 import { server } from '@/test/msw-server'
 import { renderApp } from '@/test/render'
 
@@ -11,20 +12,25 @@ const PHONE = 390
 const TABLET = 820
 const DESKTOP = 1440
 
-const welcome = () => screen.findByRole('heading', { level: 1, name: 'Welcome, Jane' })
+const dashboardHeading = () => screen.findByRole('heading', { level: 1, name: 'Dashboard' })
 const openNavigation = () => screen.getByRole('button', { name: 'Open navigation' })
 const userMenuButton = () => screen.getByRole('button', { name: /Jane Doe/ })
 
+// The signed-in landing page is the dashboard, which asks for its numbers (unhandled requests fail the test).
+beforeEach(() => {
+  server.use(dashboardOk())
+})
+
 describe('desktop shell', () => {
-  it('shows one navigation with Home as the current page, and no menu button', async () => {
+  it('shows one navigation with Dashboard as the current page, and no menu button', async () => {
     setViewport(DESKTOP)
     server.use(meSignedIn())
     renderApp('/')
-    await welcome()
+    await dashboardHeading()
 
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(screen.getAllByRole('navigation')).toHaveLength(1)
-    expect(within(nav).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
     expect(screen.queryByRole('button', { name: 'Open navigation' })).not.toBeInTheDocument()
   })
 
@@ -32,7 +38,7 @@ describe('desktop shell', () => {
     setViewport(DESKTOP)
     server.use(meSignedIn())
     renderApp('/')
-    await welcome()
+    await dashboardHeading()
 
     const links = within(screen.getByRole('navigation', { name: 'Main' })).getAllByRole('link')
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['/'])
@@ -42,7 +48,7 @@ describe('desktop shell', () => {
     setViewport(DESKTOP)
     server.use(meSignedIn())
     renderApp('/')
-    await welcome()
+    await dashboardHeading()
 
     expect(screen.getAllByRole('main')).toHaveLength(1)
     expect(screen.getByRole('link', { name: 'Skip to main content' })).toHaveAttribute('href', '#main-content')
@@ -50,14 +56,14 @@ describe('desktop shell', () => {
     expect(userMenuButton()).toHaveTextContent('JD')
   })
 
-  it('does not mark Home as current on the not-found page, which is still inside the shell', async () => {
+  it('does not mark Dashboard as current on the not-found page, which is still inside the shell', async () => {
     setViewport(DESKTOP)
     server.use(meSignedIn())
     renderApp('/no/such/page')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument()
-    const home = within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Home' })
-    expect(home).not.toHaveAttribute('aria-current')
+    const dashboardLink = within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Dashboard' })
+    expect(dashboardLink).not.toHaveAttribute('aria-current')
   })
 })
 
@@ -69,7 +75,7 @@ describe.each([
     setViewport(width)
     server.use(meSignedIn())
     renderApp('/')
-    await welcome()
+    await dashboardHeading()
 
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
     expect(openNavigation()).toBeInTheDocument()
@@ -79,13 +85,13 @@ describe.each([
     setViewport(width)
     server.use(meSignedIn())
     renderApp('/')
-    await welcome()
+    await dashboardHeading()
 
     await userEvent.click(openNavigation())
 
     const drawer = await screen.findByRole('dialog', { name: 'Navigation' })
     expect(within(drawer).getByRole('navigation', { name: 'Main' })).toBeInTheDocument()
-    expect(within(drawer).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+    expect(within(drawer).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
     expect(within(drawer).getByRole('button', { name: /Jane Doe/ })).toBeInTheDocument()
     expect(screen.getAllByRole('navigation')).toHaveLength(1)
   })
@@ -94,7 +100,7 @@ describe.each([
     setViewport(width)
     server.use(meSignedIn())
     renderApp('/')
-    await welcome()
+    await dashboardHeading()
     await userEvent.click(openNavigation())
     await screen.findByRole('dialog', { name: 'Navigation' })
 
@@ -111,7 +117,7 @@ describe.each([
     await screen.findByRole('heading', { level: 1, name: 'Page not found' })
     await userEvent.click(openNavigation())
 
-    await userEvent.click(await screen.findByRole('link', { name: 'Home' }))
+    await userEvent.click(await screen.findByRole('link', { name: 'Dashboard' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(router.state.location.pathname).toBe('/')
@@ -123,7 +129,7 @@ describe('resizing', () => {
     setViewport(TABLET)
     server.use(meSignedIn())
     renderApp('/')
-    await welcome()
+    await dashboardHeading()
     await userEvent.click(openNavigation())
     await screen.findByRole('dialog', { name: 'Navigation' })
 
@@ -142,7 +148,7 @@ describe('user menu', () => {
     setViewport(DESKTOP)
     server.use(meSignedIn())
     renderApp('/')
-    await welcome()
+    await dashboardHeading()
 
     await userEvent.click(userMenuButton())
 
@@ -156,7 +162,7 @@ describe('user menu', () => {
     setViewport(DESKTOP)
     server.use(meSignedIn())
     renderApp('/')
-    await welcome()
+    await dashboardHeading()
     await userEvent.click(userMenuButton())
 
     await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Dark' }))
@@ -171,7 +177,7 @@ describe('user menu', () => {
     setViewport(DESKTOP)
     server.use(meSignedIn())
     renderApp('/')
-    await welcome()
+    await dashboardHeading()
 
     userMenuButton().focus()
     await userEvent.keyboard('{Enter}')

@@ -448,7 +448,7 @@ These decisions were agreed before any extraction code was written, so the imple
 ### L2. The coverage tool was proposed and not installed
 - **Source:** Assistant (proposal); the user's freeze came before approval.
 - **Detail:** `@vitest/coverage-v8@5.1.2` as an exact-pinned dev dependency (its peer dependency is exactly `vitest 5.1.2`; `server/package.json` allows `^5.1.2`, so a later Vitest upgrade has to move both together), a `test:coverage` script and a `coverage` block in `vitest.config.ts` (`provider: 'v8'`, `include: ['src/**/*.ts']`, exclude tests, `src/test` and `src/types`, reporters `text-summary`, `text`, `html`, no invented thresholds, entry points such as `server.ts` kept in the report so the number is honest). Not installed; `package.json` and `vitest.config.ts` are untouched.
-- **Done instead of waiting:** three test-only coverage-gap tests (413 body limit, malformed session user id, 409 email conflict through the HTTP callback). They are written and passing and **uncommitted**; no source file was changed; none was added to `app.test.ts`, so the planned flaky-test baseline in that file is not disturbed.
+- **Done instead of waiting:** three test-only coverage-gap tests (413 body limit, malformed session user id, 409 email conflict through the HTTP callback). They are written and passing; no source file was changed; none was added to `app.test.ts`, so the planned flaky-test baseline in that file is not disturbed.
 
 ### L3. The `server.ts` refactor stays approved in principle and unstarted
 - **Source:** User (chose "small refactor, test the logic" over a child-process test and over start-up-only checks; asked to see the diff first).
@@ -462,7 +462,7 @@ These decisions were agreed before any extraction code was written, so the imple
 - **Source:** User (asked for a staged plan and approval per stage); stage content Assistant (proposed, awaiting approval).
 - **Detail:** `docs/FRONTEND_ROADMAP.md` is the plan. Each stage lists features, endpoints consumed, files, dependencies, tests and completion criteria, and is approved and executed separately. Choices that the roadmap marks as proposals (for example a Vite dev proxy versus direct cross-origin calls, and the test stack) are not decisions until the user approves Stage 1.
 
-### L6. Commits for the dashboard, and what is uncommitted
+### L6. Commits for the dashboard, and what was left uncommitted (committed later: see O18)
 - **Source:** User (asked for two conventional commits, explicit staging, no trailer, nothing amended or pushed).
 - **Detail:** `0d1857a feat: implement dashboard statistics` and `3f7e90e docs: document dashboard`. The extraction work was committed first at the user's request as `a63f312 feat: implement URL extraction` and `6fc1b00 docs: document extraction` (files staged by explicit path after a scan for key-shaped strings). The three coverage-gap tests and the freeze documentation are intentionally **not** committed (the user said not to commit in the freeze task). Nothing has been pushed.
 
@@ -629,3 +629,43 @@ Source for O1-O14: **User (approved the Stage 3 plan, 2026-12-16)**. O1-O4 were 
 
 ### O17. Test-runner flakiness recurred on new test files
 - **Detail:** "Vitest failed to find the runner" (`docs/KNOWN_ISSUES.md` section 2.1, failure mode A) appeared on the **client** suite for the first time, on newly created test files (up to 6 consecutive runs of one file); it always cleared without a source change, and the full suite then passed three times in a row. Not investigated (same decision as for the server, L1).
+
+### O18. Commit structure for Stages 2 and 3 (2026-12-16)
+- **Source:** User (asked for a proposal with explicit file lists, then approved "four commit").
+- **Detail:** because Stages 2 and 3 overlap in `routes.tsx`, `providers.tsx`, `home-page.tsx`, `render.tsx` and `auth-routes.test.tsx`, they were committed as one frontend milestone, not split artificially. Four commits, each staged by explicit path, no trailer, nothing amended, nothing pushed: `ca33fcd test: close coverage gaps in error handling and auth` (the two backend test files), `18ae628 docs: correct API and database documentation` (`docs/API.md`, `docs/DATABASE.md`; their provenance as freeze-time documentation work was inferred from content, not from history), `1252081 feat: add authentication and application shell` (76 files under `client/`), `242b86a docs: record frontend stages 2 and 3`. A scan of the 85 changed files for key-shaped strings found none, and no `.env` file was in the set. The user declined a fifth commit for the stale "uncommitted" wording, so that wording was fixed in the working tree afterwards (this edit) and is itself uncommitted until the user asks.
+
+---
+
+## P. Frontend Stage 4: dashboard (2026-12-16)
+
+Source: **User** for P1 and P2 (chosen when the plan was presented: "omit the list", "like a Kanban board"); the rest are calls from the approved plan that the user could overrule. Nothing under `server/` was changed, no `.env` was read, no package was added.
+
+### P1. No "Recently updated" list
+- **Detail:** the dashboard API has no activity feed, and a list built from `GET /api/applications?limit=5` would only order by last status change, have nothing to link to (no tracker page until Stage 6) and show anonymous rows for hidden or removed jobs (no title is returned for them). Revisit at Stage 6, when the card and the hidden/removed placeholders exist.
+
+### P2. The status breakdown is drawn as board lanes
+- **Detail:** seven lanes in pipeline order (Saved to Withdrawn), the order the Stage 6 board will use. Each lane is a folder tab (`StatusBadge`) resting on a top rule in the status's foot colour, over a body with the count and "job"/"jobs"; an empty lane is dashed with "None". No cards inside the lanes: the API returns counts only. Not clickable (no tracker page yet). Lanes wrap instead of scrolling: 2 columns under 640 px, 4 + 3 up to 1279 px, seven in a row from 1280 px. The reading of "like a Kanban board" as "the breakdown is a board" is the Assistant's; the user did not say otherwise.
+
+### P3. The four numbers are one ruled panel
+- **Detail:** one `bg-card` panel with 1 px rules between cells (2x2 on phones, 4 across from 640 px), a `dl` (label as `dt`; number and caption as `dd`). Numbers are Instrument Sans, semibold, tabular. `StatCard` is a cell, not a card. No gradients, shadows or motion.
+
+### P4. `/` is the dashboard; "Home" is gone
+- **Detail:** `DashboardPage` replaces `HomePage` at `/` (the backend always redirects to `CLIENT_URL` and the guards send signed-in users to `/`). The nav item is "Dashboard" with the `LayoutDashboard` icon; `app/pages/home-page.tsx` was deleted. The greeting and email left the page (both are in the user menu). The 404 page's "Back to home" still goes to `/`.
+
+### P5. The response is validated with Zod
+- **Detail:** `fetchDashboard` parses the body (four non-negative integer counts, a count for each of the seven statuses; unknown fields ignored). A wrong shape becomes `ApiError` `INVALID_RESPONSE` and shows `ErrorState`. Reason: no route has an `errorElement`, so a malformed body that crashed a render would show React Router's default error page. This is stricter than M11 ("the shape of `data` is trusted") and applies to this endpoint only.
+
+### P6. Help text and counting rules
+- **Detail:** captions always visible under each number (Saved: "Jobs in your tracker with the status Saved."; Applications: "Everything in your tracker except Saved."; Interviews: "Applications in Interview right now."; Jobs contributed: "Jobs you added and haven't deleted, public and private."), and a native, closed `details` "How these numbers are counted" with four notes (saved + applications is the whole tracker; interviews is a snapshot, no status history; hidden or removed jobs still count until the card is deleted; private jobs count as contributed). All text lives in `features/dashboard/dashboard-copy.ts`. The word "cards" is avoided; the unit is "job".
+
+### P7. States
+- **Detail:** loading is a skeleton with the same footprint and one `status` announcement, with the title already shown; an error is `ErrorState` ("Couldn't load your dashboard") with "Try again", which stays on screen as "Trying again…" while it retries (the last error is remembered because the query forgets it when it refetches); a failed background refresh keeps the numbers; a 401 is left to the global handler. **Empty rule:** the board is replaced by an `EmptyState` iff all seven counts are 0, so "contributed 2, tracker empty" shows the zeros panel above the empty state. The empty state has **no action button** because Explore does not exist yet: Stage 5 should add "Explore jobs" to it.
+
+### P8. Structure
+- **Detail:** `src/features/dashboard/` (`dashboard-api` with `dashboardKeys.all = ['dashboard']` for later invalidation, `use-dashboard`, `dashboard-copy`, `dashboard-page`, `stat-card`, `status-board`, `dashboard-skeleton`, `counting-notes`). Components stay in the feature folder, so `/dev/components` was not extended. `src/test/dashboard-handlers.ts` holds the fixtures (docs/API.md example, all zeros) and MSW handlers.
+- **Existing tests changed:** `routes.test.tsx`, `auth-routes.test.tsx` and `app-shell.test.tsx` now register a dashboard handler (MSW fails any unhandled request) and look for the "Dashboard" heading and nav link. One auth test that used `['dashboard']` as an example of a cached query now uses `['applications','list']`, because the dashboard really owns that key.
+
+### P9. Test and tooling findings
+- **The OneDrive resolution failure returned, now on first-time and edited files.** Vitest and `vite build` failed with "Failed to resolve import" for installed packages (zod, msw, react, testing-library, `react-router/dom`; a different package each run; a new one-line probe file failed too), consistently for files written or edited in the last hour, in the `OneDrive\Desktop` copy. Same family as `docs/KNOWN_ISSUES.md` 2.1 and O17. Not fixed. The checks below were run from a copy of `src` and `node_modules` placed **outside OneDrive** (mirrored with `robocopy`), where nothing failed. A junction to the OneDrive `node_modules` was not enough for the build; a real copy was.
+- **Wait margin:** one dashboard test timed out once on a busy machine (a 1 s `findBy` in a 33 s run instead of 18 s); the dashboard waits now allow 3 s.
+- **Not verified in Stage 4:** see `docs/PROJECT_STATUS.md` section 13.

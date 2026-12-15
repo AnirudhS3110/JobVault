@@ -154,6 +154,7 @@ The job object:
   "visibility": "PUBLIC",
   "createdBy": { "name": "Jane Doe", "profilePicture": "https://lh3.googleusercontent.com/..." },
   "isOwner": true,
+  "application": { "id": "665f1c2e9b1e8a0012345999", "status": "SAVED" },
   "createdAt": "2026-12-15T10:00:00.000Z",
   "updatedAt": "2026-12-15T10:00:00.000Z"
 }
@@ -163,7 +164,7 @@ The job object:
 - `createdBy` holds the creator's display name and picture only (`profilePicture` may be `null`). It is `null` if the creator's account no longer exists. Email, Google id, user id and `deletedAt` are never returned.
 - `isOwner` is `true` when the caller created the job; use it to show Edit/Delete.
 - List endpoints omit `description`; fetch `GET /api/jobs/:id` for the full job.
-- A job never contains any user's application status.
+- `application` is the caller's own tracking record for this job (`{ id, status }`), or `null` if they do not track it. It is computed for the caller on each request; the stored Job never holds any user's status, and nobody else's application is ever shown. Use it for a "Saved" badge.
 
 **Input rules** (create and update). Unknown fields are rejected with `400 VALIDATION_ERROR` (`createdBy`, `deletedAt`, `id`, timestamps cannot be set).
 
@@ -193,7 +194,7 @@ List responses share this shape:
 }
 ```
 
-Query parameters: `page` (integer >= 1, default 1), `limit` (integer 1–50, default 20), `q` (search text, at most 100 chars; blank is ignored). Invalid values return `400 VALIDATION_ERROR`. Results are newest first (`createdAt` descending, then id).
+Query parameters: `page` (integer >= 1, default 1), `limit` (integer 1–50, default 20), `q` (search text, at most 100 chars; blank is ignored). Invalid values return `400 VALIDATION_ERROR`. Unknown query parameters are ignored (for example `visibility` on `GET /api/jobs` has no effect: Explore only ever returns PUBLIC jobs). A page beyond the last returns an empty `jobs` array. Results are newest first (`createdAt` descending, then id).
 
 **Search (`q`).** The text is split on whitespace (first 5 terms). Every term must appear, case-insensitively and as a substring, in at least one of `title`, `company`, `location`, `skills` or `description`. Characters such as `+`, `(` and `.` are matched literally.
 
@@ -219,6 +220,76 @@ Partial update by the creator; send only the fields to change (at least one). `t
 
 #### `DELETE /api/jobs/:id`
 
-Soft-deletes the job (it is kept but no longer visible anywhere). Responds `200` with `{ "success": true, "data": { "deleted": true } }`. Deleting an already-deleted job returns `404 NOT_FOUND`. Errors: `403 FORBIDDEN`, `404 NOT_FOUND`.
+Soft-deletes the job (it is kept but no longer visible anywhere). Responds `200` with `{ "success": true, "data": { "deleted": true } }`. Deleting an already-deleted job returns `404 NOT_FOUND`. Errors: `400 VALIDATION_ERROR`, `403 FORBIDDEN`, `404 NOT_FOUND`.
 
-Endpoints for applications, extraction and the dashboard will be documented here as each module is implemented.
+Optional query `reason` records why the creator removed it, so people who tracked the job can be told (see Applications):
+
+| `reason` | Meaning |
+|---|---|
+| `FAKE_OR_MISLEADING` | The creator says the posting was fake or misleading. |
+| `REMOVED_BY_CREATOR` | A plain removal. **Default** when `reason` is omitted. |
+
+Any other value is `400 VALIDATION_ERROR` and nothing is deleted. The reason is stored with the job, is set once, and is the creator's own statement (there is no moderation in V1). To take a job out of Explore without deleting it (for example it was posted by mistake), use `PATCH` with `visibility: "PRIVATE"`.
+
+### Applications (bookmarks and tracking)
+
+An application is one user's tracking record for one job. Saving a job creates it with status `SAVED`; the user then changes its status, notes and applied date. All endpoints require a session (`401 UNAUTHORIZED` otherwise), always act on the signed-in user's own records, and never accept a user id. A record that is missing or belongs to someone else is `404 NOT_FOUND` (never `403`). Applications are never shared: the shared Job never holds a status, and several users can track the same job independently.
+
+The application object:
+
+```json
+{
+  "id": "665f1c2e9b1e8a0012345999",
+  "jobId": "665f1c2e9b1e8a0012345678",
+  "status": "APPLIED",
+  "savedAt": "2026-12-15T10:00:00.000Z",
+  "appliedAt": "2026-12-16T00:00:00.000Z",
+  "statusUpdatedAt": "2026-12-16T09:30:00.000Z",
+  "notes": "Sent CV to Sam",
+  "createdAt": "2026-12-15T10:00:00.000Z",
+  "updatedAt": "2026-12-16T09:30:00.000Z",
+  "availability": { "state": "AVAILABLE", "reason": null },
+  "job": { "id": "665f1c2e9b1e8a0012345678", "title": "Backend Engineer", "...": "the job object above" }
+}
+```
+
+- `status` is one of `SAVED`, `APPLIED`, `ASSESSMENT`, `INTERVIEW`, `OFFER`, `REJECTED`, `WITHDRAWN`. `appliedAt` and `notes` are `null` when unset. The user id is never returned.
+- `availability` and `job` tell the owner what became of the job. Holding an application never gives access to a job:
+
+| `availability.state` | When | `job` | `availability.reason` |
+|---|---|---|---|
+| `AVAILABLE` | The job is not deleted and is `PUBLIC`, or the caller created it | the job object (no `description` in lists) | `null` |
+| `HIDDEN_BY_POSTER` | The job is `PRIVATE` and the caller did not create it (the creator withdrew it from public view) | `null` | `null` |
+| `REMOVED` | The job was deleted by its creator | `null` | `FAKE_OR_MISLEADING` or `REMOVED_BY_CREATOR` (as given to `DELETE /api/jobs/:id`) |
+
+  The application, its status, notes and dates are always kept and stay editable. A hidden job reappears (`AVAILABLE`) if its creator makes it `PUBLIC` again; a removed job never does. A frontend can show "Job posting hidden by the poster" for `HIDDEN_BY_POSTER` and a warning for `REMOVED` (for `FAKE_OR_MISLEADING`: the poster marked it as fake or misleading). Nothing about the job's content, not even its title, is returned for these two states, so a user must recognise such a card from their own notes.
+
+#### `POST /api/applications` — bookmark a job
+
+Body: `{ "jobId": "<24-hex id>" }` and nothing else (unknown fields such as `userId` or `status` are `400`). The job must be visible to the caller under the Jobs rules: their own job (even `PRIVATE`) or any `PUBLIC` job. Responds `201` with `{ "data": { "application": { ... } } }` and status `SAVED`. If the caller already tracks the job, nothing changes and the existing record is returned with `200`, so repeated or concurrent saves never create duplicates. Errors: `400 VALIDATION_ERROR`; `404 NOT_FOUND` for a job that does not exist, is deleted, or is `PRIVATE` to someone else (also when the caller already has an application for it).
+
+#### `GET /api/applications` — the caller's tracker
+
+Query: `status` (optional, one of the statuses), `page` (default 1), `limit` (1–100, default 50). Sorted by `statusUpdatedAt` descending, then id. Responds `{ "data": { "applications": [ ... ], "pagination": { "page", "limit", "total", "totalPages" } } }`. Jobs inside list items omit `description`. A page beyond the last is an empty array. Errors: `400 VALIDATION_ERROR`.
+
+#### `GET /api/applications/:id`
+
+One of the caller's applications with the full job (including `description`) when `AVAILABLE`. Errors: `400 VALIDATION_ERROR` (malformed id), `404 NOT_FOUND`.
+
+#### `PATCH /api/applications/:id`
+
+Partial update; send at least one of:
+
+| Field | Rule |
+|---|---|
+| `status` | One of the seven statuses. Any status may change to any other. `statusUpdatedAt` is set to now only when the value really changes. The first change to `APPLIED` while `appliedAt` is `null` and none is sent also sets `appliedAt` to now. |
+| `notes` | At most 5000 characters, trimmed; `""` or `null` clears it. |
+| `appliedAt` | `YYYY-MM-DD` or ISO 8601 datetime with offset, or `null` to clear. An explicit value always wins over the automatic one. Future dates are not rejected. |
+
+`savedAt`, `statusUpdatedAt`, `jobId`, `userId`, ids and timestamps cannot be sent (`400`). Updates are allowed whatever the job's availability. Responds `200` with the updated application. Errors: `400 VALIDATION_ERROR`, `404 NOT_FOUND`.
+
+#### `DELETE /api/applications/:id` — remove from the tracker
+
+Hard-deletes the caller's own record, whatever its status. The shared job and other users' applications are untouched. Removing the record of a `PRIVATE` job does not give access to that job. Responds `200 { "success": true, "data": { "deleted": true } }`. Errors: `400 VALIDATION_ERROR`, `404 NOT_FOUND`.
+
+Endpoints for extraction and the dashboard will be documented here as each module is implemented.

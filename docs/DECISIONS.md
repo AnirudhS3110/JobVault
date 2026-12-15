@@ -36,7 +36,7 @@ Per `CLAUDE.md`, changing a Docs-sourced decision requires explaining why and as
 ### A4. Job data and application tracking kept separate
 - **Source:** Docs (`CLAUDE.md`, `docs/DATABASE.md`, `docs/PRD.md`).
 - **Detail:** a shared `Job` never stores an individual user's status; per-user tracking lives in `Application` with a unique `(userId, jobId)` index.
-- **Status:** not implemented yet (Job and Application models do not exist).
+- **Status:** implemented in the Applications milestone (section I).
 
 ### A5. Visibility: PUBLIC and PRIVATE only in V1
 - **Source:** Docs (`docs/PRD.md` §3.4, `docs/DATABASE.md` §6–§7).
@@ -176,7 +176,7 @@ Per `CLAUDE.md`, changing a Docs-sourced decision requires explaining why and as
 
 ### E3. Unique indexes rely on Mongoose index building
 - **Source:** Assistant.
-- **Detail:** unique indexes are declared in the schema. Tests call `User.init()` before relying on them. `autoIndex` is left at Mongoose's default.
+- **Detail:** unique indexes are declared in the schema. Tests call `User.init()` / `Job.init()` before relying on them; `server/src/server.ts` awaits `Job.init()` before listening (H10). `autoIndex` is left at Mongoose's default.
 
 ---
 
@@ -231,7 +231,7 @@ Not yet exercised, but binding on upcoming work:
 ### H5. The creator may change `visibility` when editing
 - **Source:** User.
 - **Detail:** `PATCH` accepts `visibility`. Making a job PRIVATE, or deleting it, hides it from Explore and from everyone but the creator at once.
-- **Open (deferred to the Applications milestone):** what a user who already bookmarked that job later sees. Not decided here; recorded in `docs/PROJECT_STATUS.md` §13 and `docs/KNOWN_ISSUES.md`.
+- **Resolved in the Applications milestone:** a user who already tracks that job keeps their record and sees "hidden by the poster", with no job content (I1).
 
 ### H6. Creator shown as name and picture, plus `isOwner`
 - **Source:** User (chose name and picture over an `isOwner`-only response).
@@ -257,3 +257,75 @@ Not yet exercised, but binding on upcoming work:
 ### H11. Shared test sign-in helper
 - **Source:** Assistant (approved plan).
 - **Detail:** the fake Google strategy moved from `auth.flow.test.ts` to `server/src/test/auth.ts` (`registerFakeGoogleStrategy`, `loginAgent`) so the Jobs tests can hold real sessions for several users. Same constraint as before (`docs/KNOWN_ISSUES.md` §2.3): call it only from test files that do not exercise the real strategy.
+
+### H12. `visibility` defaults to PRIVATE on create
+- **Source:** Assistant (approved plan; part of the plan the user approved, not separately asked).
+- **Reason:** `docs/PRD.md` §3.2 requires user verification before publishing, and `docs/PRD.md` §3.4 makes PRIVATE the restrictive option. If a client omits the field, the safe outcome is that nothing becomes public by accident. The field is still accepted as `PUBLIC` or `PRIVATE`.
+- **Where:** `createJobSchema` in `server/src/modules/jobs/jobs.validation.ts`; tested in `jobs.validation.test.ts`, `jobs.service.test.ts` and `jobs.routes.test.ts`. `PATCH` has no default (absent means unchanged).
+- **Consequence:** the future extraction-confirm step must send `visibility` explicitly if it wants a PUBLIC job.
+
+### H13. Soft deletion via `deletedAt`
+- **Source:** Docs (`docs/DATABASE.md` §2 field `deletedAt`, §6 "deleting or removing a job must not accidentally expose private data"); behavior Assistant (approved plan).
+- **Detail:** `DELETE /api/jobs/:id` sets `deletedAt = now`; the document is kept. Every read and write query in `server/src/modules/jobs/jobs.service.ts` filters on `deletedAt: null`, so a deleted job is `404` for everyone, including its creator, and a second delete is also `404`. `deletedAt` is never serialized. There is no restore, purge or retention policy (`docs/KNOWN_ISSUES.md`). The filter is applied explicitly in each query rather than through Mongoose middleware, so it is visible where it matters.
+- **Extended (I2):** `DELETE` now also stores a `deletionReason`.
+- **Reason:** the docs specify `deletedAt` and the privacy rule above but record no further rationale. For context only (not a recorded reason): `Application` records will reference jobs by id (`docs/DATABASE.md` §3), and keeping the document avoids dangling references.
+
+### H14. HTTP conventions for the jobs endpoints
+- **Source:** Assistant (approved plan).
+- **Detail:**
+  - `PATCH` (partial update), not `PUT`: clients send only changed fields and an empty body is `400`.
+  - `DELETE` responds `200 { data: { deleted: true } }` rather than `204`, matching the logout response and the always-JSON envelope (`docs/DECISIONS.md` C1).
+  - `GET /api/jobs/mine` is a sub-path of `/api/jobs` and is registered before `/:id`; a test guards the ordering.
+  - A malformed `:id` is `400 VALIDATION_ERROR`; a well-formed unknown id is `404`.
+  - The caller is read from `req.user` by `currentUserId()` in `server/src/modules/jobs/jobs.controller.ts`; request bodies and URLs never carry a user id (`CLAUDE.md` security rules).
+  - Controllers parse with Zod and call the service; the `ZodError` is mapped to `400` by the existing error handler. There is no separate validation middleware.
+
+### H15. Jobs were delivered as two local commits, with no trailer
+- **Source:** User.
+- **Detail:** `3e9fb1b feat: implement jobs module` (code, tests, shared test helper, `app.ts`/`server.ts` integration) and `b79d738 docs: document jobs module`, following the same code/docs split as authentication (`docs/DECISIONS.md` B10). No `Co-Authored-By` trailer; nothing pushed.
+
+---
+
+## I. Applications module (bookmarks and tracking)
+
+### I1. A tracked job the creator withdraws: the record stays, the job content does not
+- **Source:** User (planning discussion, 2026-12-15). The user first proposed letting existing trackers keep reading a job made PRIVATE, then chose **not** to amend the documented rule, so `docs/PRD.md` §3.4 and `docs/DATABASE.md` §6 ("PRIVATE is visible only to the creator") are unchanged.
+- **Detail:** an Application is never deleted or hidden because its job was made PRIVATE or soft-deleted. Its owner keeps status, notes and dates and sees `availability`: `AVAILABLE`, `HIDDEN_BY_POSTER` (job is PRIVATE and not theirs) or `REMOVED` (soft-deleted, with the stored reason). For the last two `job` is `null`: no title, company or any other content. Holding an Application grants no access to a job; `getJob`, Explore and the creator rules are untouched. A hidden job becomes `AVAILABLE` again if its creator makes it PUBLIC; a removed job never does.
+- **Reason:** the user wanted trackers to learn that the posting was withdrawn without exposing a job its creator hid, and to keep their application history. A snapshot of title and company was offered and declined because it would retain text the creator withdrew and add fields to the agreed schema.
+- **Cost (accepted):** a card for a hidden or removed job cannot be recognised except from the user's own notes.
+
+### I2. The creator states why a job is deleted
+- **Source:** User (chose `DELETE ?reason=`); Assistant (approved plan) for the details.
+- **Detail:** `DELETE /api/jobs/:id?reason=FAKE_OR_MISLEADING|REMOVED_BY_CREATOR`; omitting `reason` stores `REMOVED_BY_CREATOR`, so existing clients are unaffected. "Posted by mistake or no longer public" is the existing `PATCH visibility: PRIVATE`. The reason is stored in the new nullable `Job.deletionReason`, set with `deletedAt` and never changed. This is the only schema addition to Job; it is the creator's own claim and there is no moderation. Alternatives not chosen: a separate `POST /withdraw` endpoint, and making `reason` mandatory (a breaking change).
+
+### I3. `/api/applications` resource; bookmarking is `POST /api/applications { jobId }`
+- **Source:** User (chose it over `PUT /api/jobs/:id/bookmark`).
+- **Detail:** list, read, update and delete live under `/api/applications`, keyed by application id, in `server/src/modules/applications/` (same layout as `modules/jobs`). Contracts are in `docs/API.md`.
+
+### I4. Job views carry the caller's own `application` summary
+- **Source:** User (chose the additive field over leaving Jobs untouched).
+- **Detail:** every job object from the Jobs endpoints has `application: { id, status } | null`, loaded for the viewer in one indexed query per page. The stored Job still never holds a status; `docs/API.md` was reworded accordingly. Application-embedded jobs reuse the same view with the summary already in hand (no extra query).
+
+### I5. Un-bookmarking is a hard delete, allowed at any status
+- **Source:** User (chose it over "only while SAVED").
+- **Detail:** `DELETE /api/applications/:id` removes the caller's own record whatever its status. Users who want history keep it by choosing `WITHDRAWN`. It does not restore access to a PRIVATE job, and a user can clear the card of a removed job.
+
+### I6. Ownership: an application is private to its user
+- **Source:** Docs (`CLAUDE.md` security rules, `docs/PRD.md` §7); status codes Assistant (approved plan).
+- **Detail:** every query filters on the session user; another user's record is `404`, never `403`. Request bodies never carry `userId`; bodies are strict, so `userId`, `jobId` (on update), `savedAt` and timestamps are rejected. Bookmarking calls `getJob` first, so it cannot reveal or probe a job the user cannot see; it also means a deleted job can never be bookmarked again. Updates stay allowed whatever the job's availability.
+
+### I7. Status, notes and date rules
+- **Source:** Assistant (approved plan; not separately reviewed beyond the plan).
+- **Detail:** any status may change to any other (a Kanban drag); `statusUpdatedAt` moves only on a real change; the first move to `APPLIED` with no `appliedAt` stamps it, an explicit `appliedAt` wins and `null` clears it, moving back to `SAVED` keeps it; no future-date check. Notes: trimmed, at most 5000 characters, empty stored as `null`. `appliedAt` is the only user date because `docs/DATABASE.md` §3 defines no other; interview or offer dates would need a schema change. The tracker list is sorted `statusUpdatedAt` desc then `_id`, 50 per page by default and 100 at most (a Kanban board wants more per page than Explore). The 5000, 50 and 100 have no recorded reason beyond being generous defaults.
+
+### I8. Bookmarking is one atomic, idempotent upsert
+- **Source:** Assistant (approved plan).
+- **Detail:** `updateOne` with `$setOnInsert` and the unique `(userId, jobId)` index, so double clicks and concurrent requests create one record. Timestamps are written by hand so a repeat save does not change `updatedAt`. First save `201`, repeat `200` with the existing record unchanged. A save that races a creator making the job PRIVATE just leaves a record that shows `HIDDEN_BY_POSTER`; no content leaks, so no extra locking.
+
+### I9. One index beyond `docs/DATABASE.md`
+- **Source:** Assistant (approved plan).
+- **Detail:** `(userId, statusUpdatedAt desc, _id desc)` for the tracker list, in addition to the required unique `(userId, jobId)`. Both are built by `Application.init()` before the server listens (`server.ts`).
+
+### I10. Small refactors in Jobs
+- **Source:** Assistant (approved plan).
+- **Detail:** `jobs.service.ts` exports `resolveTrackedJobs` (one batched read of what a viewer sees for the jobs they track; it loads content only for jobs the viewer may see and only `deletedAt` and `deletionReason` for the rest), so the Applications service never builds job views itself. `jobs.validation.ts` exports the existing date schema (renamed `nullableDateField`) so `appliedAt` and `closingDate` share one rule. `jobs.service.ts` now imports the Application model (a model-only dependency; `applications.service.ts` imports `jobs.service.ts`, so there is no cycle).

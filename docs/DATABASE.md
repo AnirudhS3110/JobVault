@@ -42,8 +42,11 @@ Fields:
 - createdAt
 - updatedAt
 - deletedAt: Date | null
+- deletionReason: FAKE_OR_MISLEADING | REMOVED_BY_CREATOR | null
 
 A Job contains opportunity information, not an individual user's application progress.
+
+`deletionReason` is `null` until the creator deletes the job; it is then set together with `deletedAt` and never changes. It lets users who tracked the job be told whether the creator marked it as fake or misleading, or simply removed it. A job made PRIVATE has no reason field: for someone who is not its creator, a PRIVATE job they track can only have been withdrawn.
 
 ## 3. Application
 
@@ -71,6 +74,12 @@ Bookmarking creates an Application record with status SAVED.
 Updating the status changes the user's Application record only.
 
 Multiple users can track the same Job independently.
+
+Implementation notes:
+- `savedAt` and `statusUpdatedAt` default to the creation time. `statusUpdatedAt` changes only when the status value really changes. `savedAt` never changes.
+- Besides the unique `(userId, jobId)` index, `(userId, statusUpdatedAt desc, _id desc)` serves the tracker list.
+- An Application is never deleted when its Job is made PRIVATE or soft-deleted. It keeps the user's status, notes and dates. The owner is shown the job's availability (available, hidden by the poster, or removed with the reason from `Job.deletionReason`), computed when the record is read. Holding an Application does not grant access to a Job: visibility rules (section 6) are unchanged.
+- Deleting an Application (un-bookmarking) is a hard delete of that user's own record.
 
 ## 4. ExtractionTask
 

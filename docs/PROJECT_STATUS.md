@@ -1,6 +1,6 @@
 # JobVault — Project Status (Handoff)
 
-Last verified: 2026-12-15, against the working tree on branch `main`.
+Last verified: 2026-12-15, against the source tree and `git log` on branch `main` (HEAD `b79d738`). The Applications milestone (section 3.4) is implemented and verified; its code is commit `9eb7bde` and its documentation is the `docs:` commit after it.
 
 Read this together with `CLAUDE.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, `docs/API.md`, `docs/DECISIONS.md` and `docs/KNOWN_ISSUES.md`. `CLAUDE.md` and the four product docs remain the source of truth; this file records what is actually built.
 
@@ -12,9 +12,9 @@ Backend-first development order (from `CLAUDE.md`):
 
 1. Project foundation — **done**
 2. Google authentication — **done (real Google sign-in not yet manually verified)**
-3. Job management — **done (implemented and tested, not yet committed; see §2)**
-4. Bookmarks and application tracking — **next**
-5. Background extraction worker
+3. Job management — **done (committed in `3e9fb1b`; not exercised against Atlas or a real Google sign-in)**
+4. Bookmarks and application tracking — **done, committed locally (see section 3.4); not exercised against Atlas or a real Google sign-in**
+5. Background extraction worker — **next**
 6. Dashboard and testing
 7. Frontend implementation
 
@@ -24,7 +24,7 @@ Only the `server/` directory has been built. `client/` is the untouched Vite + R
 
 ## 2. Git status
 
-Branch: `main`. Everything described in this document is committed. Commits, oldest first:
+Branch: `main`. Everything described in this document is committed locally; the final `docs:` commit below is the one that contains this file (run `git status` to confirm the tree is clean). Commits, oldest first (verified with `git log` on 2026-12-15):
 
 ```
 d497706 initial
@@ -32,14 +32,22 @@ c614766 docs: add project instructions and product, architecture and database do
 64bc4d0 chore: scaffold Express and TypeScript backend foundation
 ffafe34 docs: document API response envelope and health endpoint
 7685d6d feat: implement Google authentication
-(next)  docs: document authentication implementation   <- API.md auth endpoints and the three handoff docs; run `git log` for its hash
+e574ca9 docs: document authentication implementation
+3e9fb1b feat: implement jobs module
+b79d738 docs: document jobs module
+9eb7bde feat: implement applications module
+(next)  docs: document applications module   (this documentation update; run `git log` for its hash)
 ```
 
-**Uncommitted (Jobs milestone):** the working tree contains the whole Jobs module (new files under `server/src/modules/jobs/` and `server/src/test/auth.ts`; modified `server/src/app.ts`, `server/src/server.ts`, `server/src/modules/auth/auth.flow.test.ts`) plus updates to `docs/API.md` and the handoff docs. Nothing has been committed for it; commit only when the user asks (suggested split: `feat:` for code and tests, `docs:` for documentation, as for auth).
-
-`7685d6d` contains the whole authentication module and its supporting changes (23 files under `server/`). Commits from `7685d6d` onward have no `Co-Authored-By` trailer, at the user's request (the earlier three do). Nothing has been pushed: `origin` is the user's GitHub repository (`AnirudhS3110/JobVault`) and local `main` is ahead of `origin/main`. Run `git status` to confirm the working tree is clean before starting new work.
+- `7685d6d` contains the whole authentication module and its supporting changes (23 files under `server/`).
+- `3e9fb1b` contains the Jobs module (13 files): everything under `server/src/modules/jobs/`, `server/src/test/auth.ts` (shared test sign-in helper), and edits to `server/src/app.ts`, `server/src/server.ts` and `server/src/modules/auth/auth.flow.test.ts`.
+- `9eb7bde` contains the Applications module (19 files): everything under `server/src/modules/applications/` (5 source files and 4 test files), the Jobs changes (`deletionReason`, `DELETE ?reason=`, the `application` summary, `resolveTrackedJobs`, the shared date schema, and their tests) and the integration edits to `server/src/app.ts` and `server/src/server.ts`. The documentation (including the refresh made after `b79d738`) is in the `docs:` commit that follows it.
+- Commits from `7685d6d` onward have no `Co-Authored-By` trailer, at the user's request (the earlier three, `c614766`, `64bc4d0`, `ffafe34`, do).
+- Nothing has been pushed: `origin` is the user's GitHub repository (`AnirudhS3110/JobVault`) and local `main` is ahead of `origin/main` by 9 commits once both Applications commits exist (7 before them). The assistant has never pushed; pushing is the user's decision.
 
 `server/.env` does not exist. It is git-ignored (`server/.gitignore`), as are `server/dist` and `server/node_modules`. There is no `.gitattributes`, so git prints LF→CRLF warnings on Windows; this is harmless.
+
+The repository lives at `C:\Users\HP\OneDrive\Desktop\JobVault`, inside OneDrive's synced Desktop folder. This is relevant to the unexplained intermittent test failures in `docs/KNOWN_ISSUES.md` §2.1 (a hypothesis only, not a confirmed cause).
 
 ## 3. Completed work
 
@@ -56,9 +64,18 @@ ffafe34 docs: document API response envelope and health endpoint
 
 Implemented and covered by automated tests. The real Google round trip has **not** been exercised (see `docs/KNOWN_ISSUES.md`).
 
-### 3.3 Jobs module (implemented, uncommitted)
+### 3.3 Jobs module (committed in `3e9fb1b`)
 
-Manual job management in `server/src/modules/jobs/`: create, get, edit (including visibility), soft delete, Explore (PUBLIC, newest first, keyword search, page/limit pagination) and My Contributions. Visibility and ownership are enforced in the service layer; the creator always comes from the session. Design choices and their reasons are in `docs/DECISIONS.md` section H; limitations in `docs/KNOWN_ISSUES.md`. Covered by 103 automated tests; not exercised against Atlas or with a real Google sign-in.
+Manual job management in `server/src/modules/jobs/`: create, get, edit (including visibility), soft delete, Explore (PUBLIC, newest first, keyword search, page/limit pagination) and My Contributions. Visibility and ownership are enforced in the service layer; the creator always comes from the session. Design choices and their reasons are in `docs/DECISIONS.md` section H; limitations in `docs/KNOWN_ISSUES.md`. Covered by 103 automated tests when committed (119 now, after section 3.4 extended it); not exercised against Atlas or with a real Google sign-in.
+
+### 3.4 Applications module (committed in `9eb7bde`)
+
+Bookmarking and tracking in `server/src/modules/applications/`: `POST /api/applications` bookmarks a job (status `SAVED`), `GET /api/applications` lists the caller's tracker, `GET`/`PATCH`/`DELETE /api/applications/:id` read, update (status, notes, `appliedAt`) and remove their own record. Contracts are in `docs/API.md`; design choices and reasons in `docs/DECISIONS.md` section I. Summary of the rules:
+
+- An Application is private to its user (another user's record is 404) and is always created through the Jobs visibility check (`getJob`), so a user can never bookmark a job they cannot see. A shared Job never holds a status.
+- If the creator makes a tracked job PRIVATE, the tracker keeps the record and sees `availability.state = HIDDEN_BY_POSTER` with `job: null`. If the creator deletes it, they see `REMOVED` with `reason` `FAKE_OR_MISLEADING` or `REMOVED_BY_CREATOR`, also with `job: null`. No job content is ever returned for those two states, and holding an Application never grants access to a job. `docs/PRD.md` §3.4 and `docs/DATABASE.md` §6 are unchanged.
+- Changes outside the new module: `Job.deletionReason` (new nullable field) and `DELETE /api/jobs/:id?reason=` (default `REMOVED_BY_CREATOR`); job objects from the Jobs endpoints gain `application: { id, status } | null` (the caller's own record); `jobs.service.ts` exports `resolveTrackedJobs`; `jobs.validation.ts` exports the date schema as `nullableDateField`; `app.ts` mounts the router; `server.ts` awaits `Application.init()` next to `Job.init()`.
+- 120 new tests plus 16 added to the Jobs tests; a deliberate removal of the visibility check in `resolveTrackedJobs` was confirmed to fail 4 tests, then restored.
 
 ## 4. Current backend directory structure
 
@@ -89,16 +106,26 @@ server/
       health/
         health.routes.ts
         health.controller.ts
+      applications/            (section 3.4)
+        application.model.ts   Application schema (IApplication, APPLICATION_STATUSES) and its two indexes
+        applications.validation.ts   Zod schemas: create, update, :id param, list query
+        applications.service.ts      createApplication, listApplications, getApplication, updateApplication, deleteApplication; ApplicationView
+        applications.controller.ts   thin handlers; current user taken from req.user
+        applications.routes.ts       applicationsRouter (requireAuth on the whole router)
+        application.model.test.ts    14 tests
+        applications.validation.test.ts   48 tests
+        applications.service.test.ts      37 tests
+        applications.routes.test.ts       21 tests (real sessions, two users)
       jobs/
         job.model.ts           Job schema (IJob, JobDocument, JOB_VISIBILITIES) and its two indexes
         jobs.validation.ts     Zod schemas: create, update, :id param, explore and my-jobs queries
-        jobs.service.ts        createJob, listExploreJobs, listMyJobs, getJob, updateJob, deleteJob; JobView
+        jobs.service.ts        createJob, listExploreJobs, listMyJobs, getJob, updateJob, deleteJob, resolveTrackedJobs; JobView
         jobs.controller.ts     thin handlers; current user taken from req.user
         jobs.routes.ts         jobsRouter (requireAuth on the whole router)
-        job.model.test.ts      9 tests
-        jobs.validation.test.ts   35 tests
-        jobs.service.test.ts   36 tests
-        jobs.routes.test.ts    23 tests (real sessions, two users)
+        job.model.test.ts      10 tests
+        jobs.validation.test.ts   42 tests
+        jobs.service.test.ts   41 tests
+        jobs.routes.test.ts    26 tests (real sessions, two users)
       auth/
         user.model.ts          User schema (IUser, UserDocument)
         auth.validation.ts     Zod schema for Google ID-token claims; parseGoogleClaims()
@@ -119,7 +146,7 @@ server/
       app-error.ts             AppError(statusCode, code, message, details?)
 ```
 
-Not present yet (documented in `docs/ARCHITECTURE.md` as planned): `modules/applications`, `modules/extraction`, `modules/dashboard`, `workers/`. Empty placeholder folders are deliberately not created.
+Not present yet (documented in `docs/ARCHITECTURE.md` as planned): `modules/extraction`, `modules/dashboard`, `workers/`. Empty placeholder folders are deliberately not created.
 
 ## 5. Implemented API endpoints
 
@@ -142,9 +169,21 @@ Jobs (all require a session; full contracts in `docs/API.md`):
 | GET | `/api/jobs/mine` | My Contributions: caller's non-deleted jobs, both visibilities. Query `q`, `visibility`, `page`, `limit` |
 | GET | `/api/jobs/:id` | Full job. 404 if missing, deleted, or private to someone else |
 | PATCH | `/api/jobs/:id` | Creator only; partial update, may change visibility. 403 for a non-creator on a PUBLIC job, 404 on a hidden one |
-| DELETE | `/api/jobs/:id` | Creator only; soft delete (`deletedAt`). 200 `{ data: { deleted: true } }` |
+| DELETE | `/api/jobs/:id` | Creator only; soft delete (`deletedAt`). Optional `?reason=FAKE_OR_MISLEADING\|REMOVED_BY_CREATOR` (default `REMOVED_BY_CREATOR`) is stored in `deletionReason`. 200 `{ data: { deleted: true } }` |
 
-Job responses include `createdBy: { name, profilePicture }` and `isOwner`; never `deletedAt`, the creator's id, email or Google id.
+Job responses include `createdBy: { name, profilePicture }`, `isOwner` and `application: { id, status } | null` (the caller's own record); never `deletedAt`, `deletionReason`, the creator's id, email or Google id.
+
+Applications (all require a session; section 3.4; full contracts in `docs/API.md`):
+
+| Method | Path | Behavior |
+|---|---|---|
+| POST | `/api/applications` | Bookmark `{ jobId }`: status `SAVED`. 201 on create, 200 with the existing record if already tracked. 404 if the job is missing, deleted or PRIVATE to someone else |
+| GET | `/api/applications` | The caller's tracker. Query `status`, `page`, `limit` (default 50, max 100); newest status change first |
+| GET | `/api/applications/:id` | Own record with the full job when available. Someone else's or missing: 404 |
+| PATCH | `/api/applications/:id` | Own record; any of `status`, `notes`, `appliedAt` |
+| DELETE | `/api/applications/:id` | Own record, any status; hard delete. 200 `{ data: { deleted: true } }` |
+
+Each application carries `availability: { state: AVAILABLE \| HIDDEN_BY_POSTER \| REMOVED, reason }` and `job` (null unless `AVAILABLE`).
 
 Any other route returns 404 `NOT_FOUND`. Malformed JSON returns 400 `INVALID_JSON`; oversized body 413 `PAYLOAD_TOO_LARGE`; Zod errors 400 `VALIDATION_ERROR`; unexpected errors 500 `INTERNAL_SERVER_ERROR` with a generic message (no stack or internals returned).
 
@@ -175,7 +214,7 @@ Implemented in `server/src/config/session.ts`:
 
 ## 8. Database models and relationships implemented
 
-Two Mongoose models exist: **User** (`server/src/modules/auth/user.model.ts`, collection `users`) and **Job** (`server/src/modules/jobs/job.model.ts`, collection `jobs`, described after the User table).
+Three Mongoose models exist: **User** (`server/src/modules/auth/user.model.ts`, collection `users`), **Job** (`server/src/modules/jobs/job.model.ts`, collection `jobs`) and **Application** (`server/src/modules/applications/application.model.ts`, collection `applications`), each described below.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -190,14 +229,19 @@ This matches `docs/DATABASE.md` §1; `lowercase`/`trim` on email and the name fa
 
 `sessions` is a connect-mongo-managed collection (not part of `docs/DATABASE.md`).
 
-**Job** matches `docs/DATABASE.md` §2: `title`, `company`, `sourceUrl`, `visibility` (`PUBLIC`|`PRIVATE`) and `createdBy` (ObjectId ref `User`) are required; `description`, `applicationUrl`, `location`, `employmentType`, `experience`, `salary`, `internshipDuration`, `closingDate` and `deletedAt` default to `null`; `skills` defaults to `[]`; timestamps from `timestamps: true`. It holds no application status. Indexes (built by `Job.init()`, called in `server.ts` before listening):
+**Job** matches `docs/DATABASE.md` §2: `title`, `company`, `sourceUrl`, `visibility` (`PUBLIC`|`PRIVATE`) and `createdBy` (ObjectId ref `User`) are required; `description`, `applicationUrl`, `location`, `employmentType`, `experience`, `salary`, `internshipDuration`, `closingDate` and `deletedAt` default to `null`; `skills` defaults to `[]`; timestamps from `timestamps: true`. It holds no application status. **Added in the Applications milestone** (not in `docs/DATABASE.md` before it, now documented there): `deletionReason` (`FAKE_OR_MISLEADING` | `REMOVED_BY_CREATOR` | `null`, default `null`), set together with `deletedAt`. Indexes (built by `Job.init()`, called in `server.ts` before listening):
 
 - `{ visibility: 1, deletedAt: 1, createdAt: -1, _id: -1 }` for Explore.
 - `{ createdBy: 1, deletedAt: 1, createdAt: -1, _id: -1 }` for My Contributions.
 
 There is no text index: keyword search is a case-insensitive substring match (see `docs/DECISIONS.md` H3). Application-level limits (lengths, URL rules) live in Zod, not in the schema.
 
-Relationship: `Job.createdBy` -> `User`. **Not implemented:** `Application`, `ExtractionTask` (specified in `docs/DATABASE.md` §3–§4).
+**Application** matches `docs/DATABASE.md` §3: `userId` (ref `User`), `jobId` (ref `Job`), `status` (`SAVED`|`APPLIED`|`ASSESSMENT`|`INTERVIEW`|`OFFER`|`REJECTED`|`WITHDRAWN`, default `SAVED`), `savedAt` and `statusUpdatedAt` (default now), `appliedAt` and `notes` (default `null`), timestamps. Indexes (built by `Application.init()`, awaited in `server.ts` before listening):
+
+- **unique** `{ userId: 1, jobId: 1 }`: one record per user and job; also the lookup for "does this user track these jobs".
+- `{ userId: 1, statusUpdatedAt: -1, _id: -1 }` for the tracker list (an addition beyond `docs/DATABASE.md`, now documented there).
+
+Relationships: `Job.createdBy` -> `User`; `Application.userId` -> `User`; `Application.jobId` -> `Job`. **Not implemented:** `ExtractionTask` (specified in `docs/DATABASE.md` §4).
 
 ## 9. Dependencies currently installed (`server/package.json`)
 
@@ -219,7 +263,7 @@ Runtime:
 
 Dev: `typescript` ~6.0.3, `tsx`, `vitest` ^5.1.2, `supertest`, `mongodb-memory-server` ^12.0.0, `eslint` ^10, `@eslint/js`, `typescript-eslint` ^8.76, `globals`, and `@types/*` for node, express, cors, morgan, passport, passport-openidconnect, express-session, supertest.
 
-Environment: Node v26.15.0, npm 11.21.3.
+Environment: Windows 11, Node v26.15.0, npm 11.21.3; repository under `C:\Users\HP\OneDrive\Desktop\JobVault`.
 
 Deliberately **not** installed (belong to later modules): Redis/BullMQ, Playwright, Gemini SDK, any rate limiter, bcrypt, jsonwebtoken.
 
@@ -244,14 +288,35 @@ Tests set non-secret placeholder values themselves in `server/src/test/setup-env
 
 ## 11. Test coverage and latest verification
 
-Run from `server/` on 2026-12-15 after the Jobs milestone, from a clean state (`dist` removed first):
+### Latest run: after the Applications milestone, 2026-12-15 (results recorded before committing; re-run after committing is reported in the same session and was unchanged)
+
+Run from `server/` with `dist` removed before the build and again before the tests:
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | exit 0 |
+| `npm run lint` | exit 0 |
+| `npm run build` | exit 0 (output includes `dist/modules/applications/`) |
+| `npm test` | 12 files, **265 tests passed** (129 before this milestone + 120 new Applications tests + 16 added to Jobs tests), about 3.7 s |
+
+The intermittent failures described in `docs/KNOWN_ISSUES.md` §2.1 did **not** recur in any of the 6 full-suite runs made this session (the first, 129 tests, before any change, and 5 during or after this milestone), so no row was added to the reproduction log. That is not evidence they are fixed.
+
+Applications tests, in addition to the counts listed in section 4: model defaults, status enum, required fields and both indexes (the unique index rejecting a second record); validation of every field and rejection of `userId`, `jobId` and other server-controlled fields; service behaviour (idempotent and 8-way concurrent bookmarking creating one record; own PRIVATE job allowed; PRIVATE-to-someone-else, deleted and unknown jobs 404; two users tracking one job independently with no status ever stored on the job; list scoping, status filter, pagination without gaps; status transitions, `statusUpdatedAt`, automatic, explicit and cleared `appliedAt`; another user's record 404 for read, update and delete with the record unchanged; the three availability states with no job content leaking, recovery when a hidden job is made PUBLIC again, both deletion reasons and the default; removing an application does not restore access); and the same flows over HTTP with two real signed-in users, including the 401 on every route.
+
+A mutation check was run once: deleting the visibility condition from `resolveTrackedJobs` made 4 tests fail; the code was then restored byte for byte.
+
+### Earlier run: after the Jobs commits (HEAD `b79d738`)
 
 | Command | Result |
 |---|---|
 | `npm run typecheck` | exit 0 |
 | `npm run lint` | exit 0 |
 | `npm run build` | exit 0 |
-| `npm test` | 8 files, **129 tests passed** (26 from before the Jobs milestone, 103 new) |
+| `npm test` (3 consecutive runs) | run 1: **failed**: 7 files passed, `job.model.test.ts` failed because the in-memory MongoDB did not start (`Instance failed to start within 10000ms`), 120 passed and 9 skipped, 23.8 s. Runs 2 and 3: 8 files, **129 tests passed** |
+
+The test suite is therefore **not reliably green on this machine**. The run-1 failure is test infrastructure, not application code (the next two runs passed with no change), but its cause is unknown; see `docs/KNOWN_ISSUES.md` §2.1 (failure mode B, and mode A "Vitest failed to find the runner", which occurred in bursts earlier the same day).
+
+The 129 passing tests are the 26 from before the Jobs milestone plus 103 new ones.
 
 Tests (use Vitest, Supertest, and a real in-memory MongoDB via `mongodb-memory-server`):
 
@@ -268,11 +333,11 @@ Also smoke-tested manually (earlier, before auth/jobs): the built server (`node 
 
 Not covered by any automated test: real Google token exchange; production cookie behavior (`secure`, `trust proxy`); the graceful-shutdown path; `connectDatabase` against Atlas; startup failure when MongoDB is unreachable; that `Job.init()` runs at startup (`server.ts` is not imported by tests); search performance on large collections.
 
-The unexplained "Vitest failed to find the runner / no tests" failure occurred again during the Jobs work (two bursts, then self-cleared); see `docs/KNOWN_ISSUES.md` §2.1.
+The intermittent Vitest failures (mode A "Vitest failed to find the runner / no tests", mode B "in-memory MongoDB did not start") are unexplained and unresolved; they are documented, with a reproduction log and proposed diagnostic steps, in `docs/KNOWN_ISSUES.md` §2.1. Do not treat a single red run as proof of a code defect, and do not treat a green run as proof they are fixed.
 
 ## 12. What has NOT been implemented
 
-- Bookmarks and application tracking (`Application` model).
+- Application tracking features beyond the V1 model: dates other than `appliedAt` (interview or offer dates), reminders, an activity history of status changes, and the Kanban UI (frontend).
 - Extraction: `ExtractionTask`, BullMQ/Redis queue, Playwright worker, SSRF protections, Gemini integration. Jobs can only be created manually.
 - Dashboard statistics.
 - User profile editing (only `GET /api/auth/me` exists).
@@ -280,22 +345,15 @@ The unexplained "Vitest failed to find the runner / no tests" failure occurred a
 - Frontend: auth UI, API client, anything under `client/` beyond the Vite scaffold.
 - Deployment configuration (Docker, Vercel, backend host).
 - CI, `.gitattributes`.
-- API contracts for applications, extraction and dashboard: `docs/API.md` documents health, auth and jobs only.
+- API contracts for extraction and dashboard: `docs/API.md` documents health, auth, jobs and applications.
 - Duplicate-job detection (two users may publish the same `sourceUrl`), job restore/undelete, hard purge of soft-deleted jobs.
 
-## 13. Next milestone: Bookmarks and application tracking
 
-CLAUDE.md priority 4. Per the project workflow, **start by presenting a plan and wait for approval before writing code.** Source material: `docs/PRD.md` §3.6, `docs/DATABASE.md` §3 and §6, `docs/ARCHITECTURE.md` §3–§4.
+## 13. Next steps
 
-Scope drawn from the docs (details to be designed with the user; `docs/API.md` has no applications contract yet):
+**Bookmarks and application tracking (CLAUDE.md priority 4) is done and committed locally** (`9eb7bde feat: implement applications module`, then `docs: document applications module`; section 3.4; design in `docs/DECISIONS.md` section I; contracts in `docs/API.md`). Before moving on:
 
-- `Application` model (`userId`, `jobId`, `status`, `savedAt`, `appliedAt`, `statusUpdatedAt`, `notes`, timestamps) with a unique compound index on `(userId, jobId)`.
-- Bookmarking creates an Application with status `SAVED`; users update their own status, notes and dates; they never touch another user's record.
-- Reuse `requireAuth`, `AppError`, the envelope, the Jobs service visibility rules (`getJob`) and the shared test helpers (`server/src/test/auth.ts`, `server/src/test/database.ts`).
-- Out of scope: extraction, dashboard, frontend.
+- Nothing has been pushed; pushing is the user's decision.
+- Nothing in this milestone has run against Atlas, a real Google sign-in, or the real `server.ts` start-up (`Application.init()` is awaited there but no test starts `server.ts`).
 
-Open design questions to settle in that plan:
-
-- **What a user sees for a tracked job that was later made PRIVATE by its creator or soft-deleted.** The Jobs milestone deliberately leaves this open: it hides such jobs from everyone but the creator immediately. Options: drop the job details from the tracker, show a minimal "no longer available" placeholder, or keep a snapshot of title/company in the Application (which would retain data the creator withdrew).
-- Whether bookmarking a job requires it to be visible to the user at that moment (the Jobs service already answers this with 404 for hidden jobs).
-- Route shapes, pagination, and whether Explore items should report "already saved" for the caller.
+**Next milestone: priority 5, the background extraction worker** (`docs/PRD.md` §3.2, `docs/ARCHITECTURE.md` §2, §5, §6, §9). As always, present a plan and wait for approval before writing code. It needs Redis, BullMQ, Playwright and optionally Gemini, none of which are installed yet, and the SSRF protections from `CLAUDE.md`. The confirm step must send `visibility` explicitly if it wants a PUBLIC job (`docs/DECISIONS.md` H12). Dashboard counts (priority 6) will have to decide whether applications whose job is hidden or removed still count (`docs/KNOWN_ISSUES.md` section 3).

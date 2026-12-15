@@ -1,6 +1,6 @@
 # JobVault — Known Issues, Unverified Behavior and Pending Setup
 
-Last updated: 2026-12-15. Items are grouped by how certain we are. "Verified" means observed running; "unverified" means reasoned about or not exercised.
+Last updated: 2026-12-15 (after the Jobs milestone). Items are grouped by how certain we are. "Verified" means observed running; "unverified" means reasoned about or not exercised.
 
 ## 1. Unverified behavior (highest priority)
 
@@ -9,6 +9,10 @@ Last updated: 2026-12-15. Items are grouped by how certain we are. "Verified" me
 - Unconfirmed in particular: the code-for-token exchange; that Google's real ID token contains `email`, `email_verified`, `name` and `picture` in the shape `googleClaimsSchema` (`auth.validation.ts`) expects (for example, `email_verified` must be a boolean); that `nonce` round-trips; that the registered redirect URI matches `GOOGLE_CALLBACK_URL` exactly.
 - **How to verify:** complete section 5, run `npm run dev` in `server/`, open `http://localhost:5000/api/auth/google` in a browser, sign in, confirm the redirect to `CLIENT_URL`, then call `GET /api/auth/me` from the same browser (the cookie is sent automatically; for example open `http://localhost:5000/api/auth/me`). Confirm a `users` document and a `sessions` document in MongoDB, then `POST /api/auth/logout` and confirm `/me` returns 401 and the session document is gone.
 - If the claims check fails on a real token, the user will be redirected to `CLIENT_URL/login?error=auth_failed` and the server logs `Google sign-in failed:` with a short message. The generic message is deliberate (it avoids logging tokens), so debugging may need temporary extra logging.
+
+### 1.1b Jobs endpoints have only been exercised by automated tests
+- The Jobs model, service and route tests (all but the 35 validation tests) use a real Mongoose connection to an in-memory MongoDB; the route tests use real sessions created through a fake Google strategy. The endpoints have not been called by hand, against Atlas, or after a real Google sign-in.
+- `Job.init()` is awaited in `server.ts` before listening, but no test starts `server.ts`, so that line is unverified. On Atlas, building the two indexes at startup is only a no-op once they exist.
 
 ### 1.2 Production-mode behavior is untested
 - Not exercised with auth: `NODE_ENV=production` (`secure` cookie, `trust proxy` = 1, `combined` logging). The `secure` cookie is only sent over HTTPS, so running production mode over plain `http://localhost` will appear to lose the session.
@@ -25,10 +29,15 @@ Last updated: 2026-12-15. Items are grouped by how certain we are. "Verified" me
 
 ## 2. Test-suite issues
 
-### 2.1 One unexplained intermittent failure
-- Once, immediately after stopping a smoke-test server and its `mongod`, `npm test` reported all 4 test files failed with "no tests" within about one second and no error detail. It passed on the very next run and on 7 further runs (including one from a freshly rebuilt `dist`). Cause unknown.
-- Hypotheses (not confirmed): four `mongod` processes start in parallel from the same cached binary and may conflict, for example while a recently killed `mongod` is still releasing a file or port; or a Windows file-scanning delay.
-- Possible mitigation if it recurs: set `fileParallelism: false` in `server/vitest.config.ts`. Capture the full output when it happens.
+### 2.1 Unexplained intermittent "Vitest failed to find the runner" failure (recurred)
+- **Symptom:** a run reports every test file as failed with `Tests  no tests` and, per file, `Error: Vitest failed to find the runner. One of the following is possible: ...` pointing at the first `beforeAll`/`describe` call (for example `src/app.test.ts:9:1`). No application error is shown. The code is not at fault: the same files pass on the next run.
+- **History:** seen once earlier (all 4 files, about one second, cleared on its own; 7 later runs passed). It **recurred twice during the Jobs milestone on 2026-12-15**, both times in bursts that then cleared by themselves:
+  1. Right after the new `jobs.routes.test.ts` was written: 4 consecutive runs of `npx vitest run src/modules/jobs/jobs.routes.test.ts` failed (1 file, `no tests`). The next full `npm test` passed (8 files, 129 tests), and the same single-file command then passed (23 tests).
+  2. Right after `npm run typecheck`, `npm run lint` and `rm -rf dist && npm run build`: three consecutive `npm test` runs plus one `npx vitest run` failed with all 8 files `no tests`. The following runs passed, **both with and without `dist/` present**, so `dist/` is not the trigger.
+- **Pattern:** failures came in bursts of 3–4 consecutive runs (duration not measured), started right after files were written or rebuilt, and ended without any change on my side. Not reproducible on demand.
+- **Hypotheses (unconfirmed):** (a) the repository lives under `OneDrive\Desktop`, so OneDrive sync or Windows antivirus may briefly lock or re-stamp freshly written files while Vitest's runner loads them; (b) a stale or half-written Vitest/Vite cache under `server/node_modules/.vite` or `.vitest-cache` (a stale cache caused failures once before, see section 6); (c) four-to-eight `mongod` processes starting in parallel (this does not obviously explain the single-file case, which starts one).
+- **What to do if it recurs:** rerun after a short wait; do not change code. If it keeps failing, delete `server/node_modules/.vite` and `server/node_modules/.vitest-cache`. Capture the full output (`npx vitest run > out.txt 2>&1`). Possible mitigations to try, none verified: move the repository out of OneDrive, or set `fileParallelism: false` in `server/vitest.config.ts`.
+- **Impact:** a false-red test run; it could make CI flaky if CI ever checks out onto a similar setup.
 
 ### 2.2 First run downloads a large binary
 - `mongodb-memory-server` downloads MongoDB 8.3.16 (about 880 MB) into `server/node_modules/.cache/mongodb-memory-server` on the first run. The cache is keyed to the working directory; running the in-memory server from a different directory starts a fresh download. A fresh checkout or CI will need network access and time (`hookTimeout` is 120 s).
@@ -47,6 +56,13 @@ Last updated: 2026-12-15. Items are grouped by how certain we are. "Verified" me
 - **Email conflict handling is minimal.** A second Google account that uses an email already registered to another user is rejected with 409 and then shown as a generic login failure. There is no account-linking or recovery flow.
 - **No profile refresh.** `name`, `email` and `profilePicture` are fixed at first login. If a user changes their Google email or photo, JobVault does not follow.
 - **No account deletion or session listing.**
+- **Jobs: regex search does not scale.** Keyword search is an escaped, case-insensitive substring match over `title`, `company`, `location`, `skills` and `description`. No index can serve it, so each search scans every PUBLIC (or own) non-deleted job and, with large `description` values, can get slow somewhere beyond a few thousand jobs. Path forward when needed: a MongoDB `$text` index (whole words only) or Atlas Search (Atlas-only, not testable with `mongodb-memory-server`). Terms are limited to 5 of at most 100 characters and are regex-escaped, so user input cannot cause pattern injection or catastrophic backtracking.
+- **Jobs: no rate limiting** on job creation or search. Anyone signed in can create many jobs or run many scans.
+- **Jobs: no duplicate detection.** Two users (or one user twice) can publish the same `sourceUrl`; Explore will list each.
+- **Jobs: PUBLIC creator identity.** Every signed-in user sees the creator's Google display name and picture on a PUBLIC job (`docs/DECISIONS.md` H6). A user cannot opt out except by making jobs PRIVATE.
+- **Jobs: open question for the Applications milestone.** When a creator makes a bookmarked job PRIVATE or deletes it, other users lose access to it immediately (`404`). Nothing yet defines what their tracker shows (`docs/PROJECT_STATUS.md` §13).
+- **Jobs: soft-deleted jobs are kept forever.** There is no purge, restore or retention policy. They are invisible to the API but remain in MongoDB with their content.
+- **Jobs: offset pagination.** `page`/`limit` can skip or repeat an item if jobs are created or deleted between page requests. The stable `createdAt`+`_id` ordering prevents reordering but not that.
 
 ## 4. Technical debt and limitations
 
@@ -63,7 +79,7 @@ Last updated: 2026-12-15. Items are grouped by how certain we are. "Verified" me
 - **npm install warning:** npm reports `esbuild`'s postinstall script is not covered by `allowScripts`. Everything (tsx, vitest) works, so this is only a warning so far.
 - **Platform coverage:** developed and verified on Windows 11 with Node v26.15.0 and npm 11.21.3 only. There is no `engines` field, no CI, and no Docker setup.
 - **Line endings:** no `.gitattributes`; Git warns "LF will be replaced by CRLF" on Windows. Harmless but noisy; add `.gitattributes` if it becomes a problem.
-- **Docs coverage:** `docs/API.md` documents only health and auth; jobs, applications, extraction and dashboard contracts do not exist yet.
+- **Docs coverage:** `docs/API.md` documents health, auth and jobs; applications, extraction and dashboard contracts do not exist yet.
 - **Product detail not defined in docs:** the "basic user profile" in `docs/PRD.md` §3.1 has no spec beyond what `GET /api/auth/me` returns.
 
 ## 5. Pending configuration (needs the user)

@@ -203,3 +203,57 @@ Not yet exercised, but binding on upcoming work:
 - Never hardcode or log secrets; never expose API keys to the frontend.
 - Missing or uncertain extracted information stays `null`; never invent it (`docs/PRD.md`, `docs/ARCHITECTURE.md` §6).
 - Do not display fabricated percentage progress for extraction (`docs/ARCHITECTURE.md` §5).
+
+---
+
+## H. Jobs module
+
+### H1. Scope: manual job management only
+- **Source:** Docs (`CLAUDE.md` priority 3) and User (approved plan, 2026-12-15).
+- **Detail:** create, read, edit, soft delete, Explore and My Contributions. No bookmarks/applications, extraction, dashboard or frontend. Manual entry stays available as the fallback required by `docs/PRD.md` §3.2.
+
+### H2. Endpoints, pagination and response shape
+- **Source:** Assistant (approved plan).
+- **Detail:** `POST/GET /api/jobs`, `GET /api/jobs/mine`, `GET/PATCH/DELETE /api/jobs/:id` (contracts in `docs/API.md`). Lists use `page`/`limit` (default 20, max 50) and return `pagination { page, limit, total, totalPages }`; sort is `createdAt` desc then `_id` desc so pages are stable. List items omit `description`; the detail endpoint returns it.
+- **Reason:** page/limit is the simplest for a V1 list UI and gives a total; the cursor alternative was not chosen. Omitting `description` keeps list payloads small (up to 20,000 characters each). The 20/50 numbers have no recorded reason beyond being conservative defaults.
+
+### H3. Keyword search is a case-insensitive substring match, not a text index
+- **Source:** User (chose it over a MongoDB `$text` index when asked).
+- **Reason (as presented):** partial words ("eng" finds "Engineer") and terms like `C++` work, which suits a search box. `$text` is indexed but matches whole words only and tokenises punctuation away.
+- **Cost:** no index can serve the regex, so a search scans the matching PUBLIC (or own) jobs. Acceptable for hundreds to low thousands of jobs; see `docs/KNOWN_ISSUES.md`.
+- **Detail (Assistant):** the query is split on whitespace (first 5 terms); every term must match in at least one of `title`, `company`, `location`, `skills`, `description`; every term is regex-escaped, so user input is never interpreted as a pattern.
+
+### H4. Free-form text for `employmentType`, `experience`, `salary`, `internshipDuration`
+- **Source:** User (chose a free-form string over a fixed enum), consistent with `docs/DATABASE.md` §2.
+- **Reason (as presented):** extracted page text is messy and values must never be invented; an enum would force mapping or dropping real values. Cost: no consistent values to filter on; advanced filtering is out of V1 scope.
+- **Detail (Assistant):** trimmed, length-capped (see `docs/API.md`), empty string stored as `null`.
+
+### H5. The creator may change `visibility` when editing
+- **Source:** User.
+- **Detail:** `PATCH` accepts `visibility`. Making a job PRIVATE, or deleting it, hides it from Explore and from everyone but the creator at once.
+- **Open (deferred to the Applications milestone):** what a user who already bookmarked that job later sees. Not decided here; recorded in `docs/PROJECT_STATUS.md` §13 and `docs/KNOWN_ISSUES.md`.
+
+### H6. Creator shown as name and picture, plus `isOwner`
+- **Source:** User (chose name and picture over an `isOwner`-only response).
+- **Detail:** `createdBy: { name, profilePicture }`, or `null` if the account no longer exists. Email, Google id, user id and `deletedAt` are never returned. `isOwner` lets the frontend decide whether to show Edit/Delete. Consequence: every signed-in user can see the Google display name and photo of anyone who publishes a PUBLIC job (also shown on that user's own PRIVATE jobs only to them).
+
+### H7. Visibility and ownership rules
+- **Source:** Docs (`docs/DATABASE.md` §6, `docs/PRD.md` §3.4); status codes Assistant (approved plan).
+- **Detail:** enforced in `jobs.service.ts`; every query includes `deletedAt: null`. A job the caller may not see is `404`, never `403`, so private jobs do not reveal their existence. `403 FORBIDDEN` is used only on `PATCH`/`DELETE` when the job is PUBLIC (visible) but not the caller's. The write itself filters on `{ _id, createdBy, deletedAt: null }`, so a concurrent delete or ownership change cannot slip past the earlier check. Soft-deleted jobs are `404` even for their creator.
+- **Authentication:** all job routes require a session (`docs/PRD.md` §3.4: PUBLIC means visible to authenticated users).
+
+### H8. Input validation rules
+- **Source:** Assistant (approved plan).
+- **Detail:** request bodies are `strict` (unknown keys, including `createdBy` and `deletedAt`, are rejected: no mass assignment). `visibility` **defaults to PRIVATE** when omitted so nothing is published by accident. URLs must be `http`/`https`, at most 2048 characters, without embedded credentials; the check is syntactic only because nothing is fetched until extraction exists (SSRF protection belongs there). `closingDate` accepts `YYYY-MM-DD` or an ISO datetime and may be in the past. Skills are de-duplicated case-insensitively. A malformed `:id` is `400`. Length limits are listed in `docs/API.md`; they have no recorded reason beyond being generous defaults.
+
+### H9. No repository layer for jobs
+- **Source:** Assistant (approved plan).
+- **Reason:** `docs/ARCHITECTURE.md` §3 says repositories only "where useful"; the queries are few and live next to the rules that use them, as in auth.
+
+### H10. Indexes built at startup
+- **Source:** Assistant (approved plan).
+- **Detail:** `server.ts` awaits `Job.init()` after connecting and before listening, so the Explore and My Contributions indexes exist before traffic. This touches `server.ts`, which the plan called out.
+
+### H11. Shared test sign-in helper
+- **Source:** Assistant (approved plan).
+- **Detail:** the fake Google strategy moved from `auth.flow.test.ts` to `server/src/test/auth.ts` (`registerFakeGoogleStrategy`, `loginAgent`) so the Jobs tests can hold real sessions for several users. Same constraint as before (`docs/KNOWN_ISSUES.md` §2.3): call it only from test files that do not exercise the real strategy.

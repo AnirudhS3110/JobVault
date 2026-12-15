@@ -154,9 +154,33 @@ Sections 1 to 7 are the design. This section records what the code actually does
 - Indexes: **unique** `{ userId, jobId }`, and `{ userId, statusUpdatedAt: -1, _id: -1 }` for the tracker list (an addition to the design).
 - Lifecycle: created `SAVED` by bookmarking; `status` may move between any two statuses; `statusUpdatedAt` changes only when `status` changes; the first change to `APPLIED` with no `appliedAt` stamps it; `savedAt` never changes; hard-deleted when the user removes it. It is never touched when its job is made PRIVATE or soft-deleted.
 
+### ExtractionTask (`extractiontasks`) — implemented
+
+Model file: `server/src/modules/extraction/extraction.model.ts` (verified field by field on 2026-12-15). Matches section 4 plus the additions below. Written by the API (create, confirm link) and by the extraction worker (lifecycle fields only, see `docs/ARCHITECTURE.md` §8).
+
+| Field | Type and default | Notes |
+|---|---|---|
+| `userId` | ObjectId -> User, required | never returned by the API |
+| `sourceUrl` | string, required, trimmed | canonical URL with the fragment removed; also the same-URL de-duplication key |
+| `finalUrl` | string or `null`, default `null` | **addition.** The URL after redirects, once the page was opened |
+| `status` | `QUEUED` \| `PROCESSING` \| `COMPLETED` \| `FAILED`, required, default `QUEUED` | |
+| `stage` | `QUEUED` \| `URL_VALIDATED` \| `OPENING_PAGE` \| `EXTRACTING_METADATA` \| `NORMALIZING` \| `COMPLETED` \| `FAILED`, required, default `QUEUED` | coarse steps; no percentage |
+| `extractedData` | mixed (object) or `null`, default `null` | the draft; validated by Zod (`extraction.data.ts`) before it is written; every value the page did not state is `null`; never raw page content |
+| `errorCode` | one of `SITE_RESTRICTED`, `ACCESS_RESTRICTED`, `URL_BLOCKED`, `PAGE_TIMEOUT`, `NAVIGATION_FAILED`, `UNSUPPORTED_CONTENT`, `NOTHING_EXTRACTED`, `TASK_TIMEOUT`, `WORKER_ERROR`, `QUEUE_UNAVAILABLE`, or `null` | **addition** |
+| `errorMessage` | string or `null`, default `null` | a fixed user-safe sentence for `errorCode`; raw errors are never stored |
+| `jobId` | ObjectId -> Job or `null`, default `null` | **addition.** Set when the user confirms; makes confirmation idempotent. The worker never writes it |
+| `expiresAt` | Date, **required**, default creation time + 24 h | section 4 allows `null`; as built it is always set. Never written by the worker |
+| `createdAt`, `updatedAt` | timestamps | |
+
+Indexes: TTL `{ expiresAt: 1 }` with `expireAfterSeconds: 0` (MongoDB removes expired tasks asynchronously, so **the application enforces expiry on every read, on confirm, on the worker's claim, and in the limits**; the index only cleans up), and `{ userId: 1, createdAt: -1 }` (the active-task limit, the daily cap, the same-URL check). Built by `ExtractionTask.init()` in `server.ts` and in the worker entry. There is no delete endpoint (deleting would let a user reset the 20-per-24-hours cap).
+
+### Dashboard — no collection
+
+The dashboard stores nothing. `GET /api/dashboard` counts the caller's `applications` grouped by `status`, and the caller's non-deleted `jobs` (`createdBy` with `deletedAt: null`), on every request, using the existing indexes (both start with the user's id). Definitions: `docs/API.md` "Dashboard", `docs/DECISIONS.md` K1-K2.
+
 ### Other collections
 - `sessions`: created and indexed (TTL index on `expires`) by `connect-mongo`; there is no Mongoose model. Each document is keyed by the opaque session id and holds the cookie settings and the Passport user id (and, while a sign-in is in progress, the OpenID Connect state and nonce); the lifetime is 7 days.
-- `ExtractionTask` (section 4): implemented, see below. `Community` and `CommunityMembership`: V2, not to be implemented.
+- `ExtractionTask` (section 4): implemented, described above. `Community` and `CommunityMembership`: V2, not to be implemented.
 
 ### Relationships (references only; no cascades)
-- `Job.createdBy` -> `User`; `Application.userId` -> `User`; `Application.jobId` -> `Job`. Nothing is deleted or updated automatically when a referenced document changes: soft-deleting a Job leaves its Applications, and there is no user deletion.
+- `Job.createdBy` -> `User`; `Application.userId` -> `User`; `Application.jobId` -> `Job`; `ExtractionTask.userId` -> `User`; `ExtractionTask.jobId` -> `Job`. Nothing is deleted or updated automatically when a referenced document changes: soft-deleting a Job leaves its Applications, and there is no user deletion.

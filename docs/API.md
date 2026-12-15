@@ -128,7 +128,7 @@ Starts sign-in. Responds `302` to Google's authorization endpoint. The frontend 
 Redirect URI registered with Google. Not called by the frontend directly.
 
 - Success: creates the user on first login, starts a session and responds `302` to `CLIENT_URL`.
-- Failure (access denied, invalid state, invalid token, unverified Google email): responds `302` to `CLIENT_URL/login?error=auth_failed`. These are browser redirects, not JSON responses.
+- Failure (access denied, invalid state, invalid token, unverified Google email, or an email already registered to a different Google account): responds `302` to `CLIENT_URL/login?error=auth_failed`. These are browser redirects, not JSON responses.
 
 #### `GET /api/auth/me` — requires authentication
 
@@ -382,7 +382,7 @@ Errors:
 | 400 | `VALIDATION_ERROR` | Body is not `{ url }` or the URL is malformed |
 | 400 | `URL_NOT_ALLOWED` | Loopback, private or link-local address, a port other than 80 or 443, an unsafe scheme, embedded credentials |
 | 422 | `SITE_RESTRICTED` | Restricted domain such as LinkedIn. No task is created. `details` is `{ "manualEntry": true }`: the client should offer the manual form with the URL prefilled |
-| 429 | `EXTRACTION_LIMIT_REACHED` | More than 2 unfinished tasks, or more than 20 tasks in 24 hours |
+| 429 | `EXTRACTION_LIMIT_REACHED` | The user already has 2 unfinished tasks (`EXTRACTION_MAX_ACTIVE_PER_USER`), or has already created 20 tasks that have not yet expired, that is, in the last 24 hours (`EXTRACTION_MAX_TASKS_PER_USER_PER_DAY`). Checked after the same-URL check, so resubmitting a URL that is already running returns that task instead |
 | 503 | `EXTRACTION_UNAVAILABLE` | The queue is unavailable (for example Redis is down) |
 
 #### `GET /api/extractions/:id`

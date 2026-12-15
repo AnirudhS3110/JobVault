@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { JOB_VISIBILITIES } from './job.model.js';
+import { JOB_DELETION_REASONS, JOB_VISIBILITIES } from './job.model.js';
 
 export const MAX_PAGE_SIZE = 50;
 export const DEFAULT_PAGE_SIZE = 20;
@@ -56,7 +56,8 @@ const skillsField = z
     });
   });
 
-const closingDateField = z
+/** `YYYY-MM-DD` or an ISO 8601 datetime with offset, parsed to a Date; `null` means none. */
+export const nullableDateField = z
   .union([z.iso.date(), z.iso.datetime({ offset: true })])
   .transform((value) => new Date(value))
   .nullable();
@@ -76,7 +77,7 @@ const jobFields = {
   salary: nullableText(200),
   internshipDuration: nullableText(100),
   skills: skillsField,
-  closingDate: closingDateField,
+  closingDate: nullableDateField,
   visibility: z.enum(JOB_VISIBILITIES),
 };
 
@@ -119,6 +120,11 @@ export const jobIdParamsSchema = z.object({
   id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid job id'),
 });
 
+/** Optional on DELETE; omitting it records a plain removal by the creator. */
+export const deleteJobQuerySchema = z.object({
+  reason: z.enum(JOB_DELETION_REASONS).default('REMOVED_BY_CREATOR'),
+});
+
 const searchTerm = z
   .string()
   .trim()
@@ -143,3 +149,4 @@ export type CreateJobInput = z.infer<typeof createJobSchema>;
 export type UpdateJobInput = z.infer<typeof updateJobSchema>;
 export type ExploreQuery = z.infer<typeof exploreQuerySchema>;
 export type MyJobsQuery = z.infer<typeof myJobsQuerySchema>;
+export type DeleteJobQuery = z.infer<typeof deleteJobQuerySchema>;

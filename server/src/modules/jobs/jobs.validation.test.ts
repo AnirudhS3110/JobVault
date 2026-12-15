@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createJobSchema,
+  deleteJobQuerySchema,
   exploreQuerySchema,
   jobIdParamsSchema,
   myJobsQuerySchema,
@@ -166,6 +167,20 @@ describe('updateJobSchema', () => {
   it('rejects server-controlled fields', () => {
     expect(updateJobSchema.safeParse({ createdBy: '665f1c2e9b1e8a0012345678' }).success).toBe(false);
     expect(updateJobSchema.safeParse({ deletedAt: null }).success).toBe(false);
+  });
+});
+
+describe('deleteJobQuerySchema', () => {
+  it('defaults to REMOVED_BY_CREATOR', () => {
+    expect(deleteJobQuerySchema.parse({}).reason).toBe('REMOVED_BY_CREATOR');
+  });
+
+  it.each(['FAKE_OR_MISLEADING', 'REMOVED_BY_CREATOR'])('accepts %s', (reason) => {
+    expect(deleteJobQuerySchema.parse({ reason }).reason).toBe(reason);
+  });
+
+  it.each(['', 'fake', 'NO_LONGER_PUBLIC', 'PRIVATE'])('rejects %j', (reason) => {
+    expect(deleteJobQuerySchema.safeParse({ reason }).success).toBe(false);
   });
 });
 

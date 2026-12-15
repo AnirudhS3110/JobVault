@@ -51,6 +51,15 @@ describe('Job model', () => {
     await expect(Job.create(data)).rejects.toThrow(/validation failed/i);
   });
 
+  it('has no deletion reason until deleted, and only accepts known reasons', async () => {
+    const job = await Job.create(base);
+    expect(job.deletionReason).toBeNull();
+
+    const data: Record<string, unknown> = { ...base, deletionReason: 'BORED' };
+    await expect(Job.create(data)).rejects.toThrow(/validation failed/i);
+    await expect(Job.create({ ...base, deletionReason: 'FAKE_OR_MISLEADING' })).resolves.toBeDefined();
+  });
+
   it('has no application status field', () => {
     expect(Job.schema.path('status')).toBeUndefined();
   });

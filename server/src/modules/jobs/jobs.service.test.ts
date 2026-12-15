@@ -381,6 +381,41 @@ describe('deleteJob', () => {
     await expectAppError(updateJob(alice, job.id, { title: 'x' }), 404, 'NOT_FOUND');
   });
 
+  it('stores REMOVED_BY_CREATOR when no reason is given', async () => {
+    const job = await seed(alice);
+
+    await deleteJob(alice, job.id);
+
+    expect((await Job.findById(job.id))?.deletionReason).toBe('REMOVED_BY_CREATOR');
+  });
+
+  it('stores the reason the creator gives', async () => {
+    const job = await seed(alice);
+
+    await deleteJob(alice, job.id, 'FAKE_OR_MISLEADING');
+
+    expect((await Job.findById(job.id))?.deletionReason).toBe('FAKE_OR_MISLEADING');
+  });
+
+  it('keeps the first reason when deleting twice', async () => {
+    const job = await seed(alice);
+    await deleteJob(alice, job.id, 'FAKE_OR_MISLEADING');
+
+    await expectAppError(deleteJob(alice, job.id, 'REMOVED_BY_CREATOR'), 404, 'NOT_FOUND');
+
+    expect((await Job.findById(job.id))?.deletionReason).toBe('FAKE_OR_MISLEADING');
+  });
+
+  it('records no reason for a job that is merely made private', async () => {
+    const job = await seed(alice);
+
+    await updateJob(alice, job.id, { visibility: 'PRIVATE' });
+
+    const stored = await Job.findById(job.id);
+    expect(stored?.deletedAt).toBeNull();
+    expect(stored?.deletionReason).toBeNull();
+  });
+
   it('returns not found when deleting twice', async () => {
     const job = await seed(alice);
     await deleteJob(alice, job.id);
@@ -394,6 +429,16 @@ describe('deleteJob', () => {
     await expectAppError(deleteJob(bob, job.id), 403, 'FORBIDDEN');
 
     expect((await Job.findById(job.id))?.deletedAt).toBeNull();
+  });
+
+  it('lets a non-creator neither delete nor mark a PUBLIC job as fake', async () => {
+    const job = await seed(alice);
+
+    await expectAppError(deleteJob(bob, job.id, 'FAKE_OR_MISLEADING'), 403, 'FORBIDDEN');
+
+    const stored = await Job.findById(job.id);
+    expect(stored?.deletedAt).toBeNull();
+    expect(stored?.deletionReason).toBeNull();
   });
 
   it('reports another user’s PRIVATE job as not found and leaves it intact', async () => {

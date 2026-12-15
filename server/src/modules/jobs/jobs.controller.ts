@@ -10,6 +10,7 @@ import {
 } from './jobs.service.js';
 import {
   createJobSchema,
+  deleteJobQuerySchema,
   exploreQuerySchema,
   jobIdParamsSchema,
   myJobsQuerySchema,
@@ -53,6 +54,7 @@ export const updateJobHandler: RequestHandler = async (req, res) => {
 
 export const deleteJobHandler: RequestHandler = async (req, res) => {
   const { id } = jobIdParamsSchema.parse(req.params);
-  await deleteJob(currentUserId(req), id);
+  const { reason } = deleteJobQuerySchema.parse(req.query);
+  await deleteJob(currentUserId(req), id, reason);
   res.status(200).json({ success: true, data: { deleted: true } });
 };

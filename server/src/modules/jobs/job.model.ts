@@ -3,6 +3,10 @@ import { model, Schema, type HydratedDocument, type Types } from 'mongoose';
 export const JOB_VISIBILITIES = ['PUBLIC', 'PRIVATE'] as const;
 export type JobVisibility = (typeof JOB_VISIBILITIES)[number];
 
+/** Why a creator deleted a job. Set together with `deletedAt` and never changed afterwards. */
+export const JOB_DELETION_REASONS = ['FAKE_OR_MISLEADING', 'REMOVED_BY_CREATOR'] as const;
+export type JobDeletionReason = (typeof JOB_DELETION_REASONS)[number];
+
 export interface IJob {
   title: string;
   company: string;
@@ -19,6 +23,7 @@ export interface IJob {
   visibility: JobVisibility;
   createdBy: Types.ObjectId;
   deletedAt: Date | null;
+  deletionReason: JobDeletionReason | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -42,6 +47,7 @@ const jobSchema = new Schema<IJob>(
     visibility: { type: String, enum: JOB_VISIBILITIES, required: true },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     deletedAt: { type: Date, default: null },
+    deletionReason: { type: String, enum: JOB_DELETION_REASONS, default: null },
   },
   { timestamps: true },
 );

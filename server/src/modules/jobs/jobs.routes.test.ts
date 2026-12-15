@@ -205,6 +205,38 @@ describe('DELETE /api/jobs/:id', () => {
     expect((await alice.patch(`/api/jobs/${id}`).send({ title: 'x' })).status).toBe(404);
     expect((await alice.delete(`/api/jobs/${id}`)).status).toBe(404);
   });
+
+  it('records REMOVED_BY_CREATOR by default and FAKE_OR_MISLEADING when asked', async () => {
+    const plainId = await createAs(alice);
+    const fakeId = await createAs(alice);
+
+    expect((await alice.delete(`/api/jobs/${plainId}`)).status).toBe(200);
+    expect((await alice.delete(`/api/jobs/${fakeId}`).query({ reason: 'FAKE_OR_MISLEADING' })).status).toBe(
+      200,
+    );
+
+    expect((await Job.findById(plainId))?.deletionReason).toBe('REMOVED_BY_CREATOR');
+    expect((await Job.findById(fakeId))?.deletionReason).toBe('FAKE_OR_MISLEADING');
+  });
+
+  it('rejects an unknown reason and leaves the job in place', async () => {
+    const id = await createAs(alice);
+
+    const res = await alice.delete(`/api/jobs/${id}`).query({ reason: 'BORED' });
+
+    expect(res.status).toBe(400);
+    expect((res.body as ErrorBody).error.code).toBe('VALIDATION_ERROR');
+    expect((await Job.findById(id))?.deletedAt).toBeNull();
+  });
+
+  it('does not let a non-creator mark someone else’s job as fake', async () => {
+    const id = await createAs(alice);
+
+    const res = await bob.delete(`/api/jobs/${id}`).query({ reason: 'FAKE_OR_MISLEADING' });
+
+    expect(res.status).toBe(403);
+    expect((await Job.findById(id))?.deletedAt).toBeNull();
+  });
 });
 
 describe('GET /api/jobs (Explore)', () => {

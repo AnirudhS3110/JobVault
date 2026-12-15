@@ -6,6 +6,7 @@ import { env } from './config/env.js';
 import { createSessionMiddleware } from './config/session.js';
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware.js';
 import { requestLogger } from './middlewares/request-logger.middleware.js';
+import { applicationsRouter } from './modules/applications/applications.routes.js';
 import { configurePassport } from './modules/auth/auth.passport.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
@@ -34,6 +35,7 @@ export function createApp(): Express {
   app.use('/api/health', healthRouter);
   app.use('/api/auth', authRouter);
   app.use('/api/jobs', jobsRouter);
+  app.use('/api/applications', applicationsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

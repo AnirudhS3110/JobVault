@@ -519,3 +519,113 @@ Source for M1-M11: **Assistant (approved)**: proposed in the Stage 1 plan and ap
 
 ### M14. No change to the backend
 - **Detail:** nothing under `server/` was changed by Stage 1. The two `server/` test files modified in the working tree predate it (`docs/PROJECT_STATUS.md` §2).
+
+---
+
+## N. Frontend Stage 2: authentication (2026-12-16)
+
+Source for N1-N9: **User (approved the Stage 2 plan as written, 2026-12-16)**; the wording of the detail is the Assistant's. N10 records where the implementation differs from or adds to the plan. No package was added and nothing under `server/` was changed.
+
+### N1. A 401 ends the session through the TanStack Query caches, not an Axios interceptor
+- **Detail:** `createQueryClient({ onUnauthorized })` (`src/lib/query-client.ts`) installs an `onError` on the `QueryCache` and the `MutationCache`. It calls the callback once when a failed query or mutation is an `ApiError` with status 401 **and** code `UNAUTHORIZED`; a 401 that is not our envelope (a proxy's page becomes `INVALID_RESPONSE`) never signs anybody out. The app passes `endSession` (`src/app/app-query-client.ts`). The redirect to `/login` is not done by the service layer: the route guards follow the session state.
+- **`GET /api/auth/me` is outside the handler by construction:** its `queryFn` turns 401 `UNAUTHORIZED` into `null`, so it never fails (this is the roadmap's "a 401 from any call except `GET /api/auth/me`").
+- **Rule that keeps it sound:** every API call goes through `useQuery` or `useMutation`. A call made outside TanStack (a bare `apiGet` in an event handler) would not reach the handler. The alternative that would (an Axios interceptor with a registered callback) was not chosen because it couples the HTTP client to routing and needs the same exclusion by URL.
+
+### N2. The session is one TanStack Query, exposed through `AuthProvider` and `useAuth()`
+- **Detail:** key `['auth','me']`, data `AuthUser | null`. `AuthState` is `loading`, `authenticated` (user), `unauthenticated` or `error` (with `retry`). A non-401 failure (network, 5xx, malformed answer) is `error`, not `unauthenticated`: it shows an error screen with "Try again" and never redirects. A known answer wins over a failed background refresh. Default retry policy (M6) applies, so the error screen appears after about 3 s.
+
+### N3. Route guards
+- **Detail:** `ProtectedRoute` and `PublicOnlyRoute` are layout routes (`src/features/auth/route-guards.tsx`). Loading shows a status message on both, so `/login` never flashes before a redirect. Signed out on a protected page goes to `/login`; signed in on `/login` goes to `/`. There is no return to the page the user wanted: the backend always redirects to `CLIENT_URL` (D7). The not-found route stays public.
+
+### N4. `/login` and `/`
+- **Detail:** `/login` has a heading, one line of purpose, the error banner and "Continue with Google", a plain `<a href="{VITE_API_BASE_URL}/auth/google">` styled as the shadcn `Button` (a full-page navigation to the API, never XHR). `/` (signed in) is still the temporary home page, now showing the user's name and email (rendered as text) and a "Sign out" button; Stage 3 replaces it.
+
+### N5. The `auth_failed` message does not claim a cause
+- **Detail:** the backend sends denied consent, a bad `state`/token, an unverified email and an email already used by another Google account to the same URL. The alert says: "We couldn't sign you in with Google. Please try again. If it keeps happening, check that your Google email is verified." Any other `?error=` value is ignored and never echoed. The parameter stays in the URL.
+
+### N6. Logout
+- **Detail:** `POST /api/auth/logout` through `useMutation`. On success `endSession(queryClient)`: cancel running queries, remove every cached query except the `['auth']` ones, set `['auth','me']` to `null` (the roadmap's "clear the whole query cache", done in a way that is safe with mounted observers). On failure the user stays signed in and a `role="alert"` says so; the button is disabled while the request is pending, so a double click sends one request.
+
+### N7. Session check policy
+- **Detail:** `/me` keeps the M6 defaults; `refetchOnWindowFocus` stays off. A session that expires (7 days) is noticed by the 401 handler on the next call, not by polling.
+
+### N8. Wiring
+- **Detail:** `createAppQueryClient()` lives in `src/app/app-query-client.ts` (a separate file because `react-refresh/only-export-components` forbids a component file from exporting it). `AppProviders` renders `AuthProvider` inside `QueryClientProvider`; `src/test/render.tsx` builds the same client and provider tree but not the devtools, which `AppProviders` lazy-loads in dev and test mode.
+
+### N9. Layout and types
+- **Detail:** `src/features/auth/` (first feature folder): `auth-types`, `auth-api` (`authKeys`, `fetchCurrentUser`, `logoutRequest`, `googleSignInUrl`), `session` (`endSession`), `auth-context`, `auth-provider`, `use-auth` (`useAuth`, `useAuthenticatedUser`), `route-guards`, `session-splash`, `auth-error-screen`, `login-page`, `logout-button`. `AuthUser` is copied from `docs/API.md`. Shared MSW handlers and a user fixture are in `src/test/auth-handlers.ts`.
+
+### N10. Differences from the plan, and what is not verified
+- **Tests wait for the real retry backoff.** The plan implied a fast path for the three "session check failed" tests. An edit to `src/test/render.tsx` that set `retryDelay: 0` was refused by the tool permission layer, so those tests keep the production policy and wait up to 6 s (test timeout 15 s). The suite is about 3 s slower per such test; no production code is affected.
+- **Added beyond the plan:** `useAuthenticatedUser()` (a typed accessor for pages behind `ProtectedRoute`) and `app-query-client.ts` (N8).
+- **Not verified:** real Google sign-in, Atlas, the real backend's cookie behaviour through the proxy, production cookies and hosting, other browsers, and accessibility beyond Testing Library role queries. A real-browser run exercised the app against a throwaway stub of the API on port 5000 (not the backend). The real sign-in is a separate step that needs the user's go-ahead (it connects to their Atlas database).
+
+---
+
+## O. Frontend Stage 3: application shell and design system (2026-12-16)
+
+Source for O1-O14: **User (approved the Stage 3 plan, 2026-12-16)**. O1-O4 were chosen by the user from options (direction, theme, gallery, home page); O5-O14 are calls the plan listed for the user to overrule, and the approval covered them. O15-O17 record where the implementation differs from the plan or what building it found. Nothing under `server/` was changed and no `.env` file was read.
+
+### O1. Visual direction: "Archive"
+- **Detail:** a vault is an archive. The one memorable element is the **status badge drawn as a file-folder tab** (flat foot in the status colour, rounded top corners). Everything else is quiet: cool "paper" surfaces, deep teal as the only accent, 8 px radius (`--radius: 0.5rem`), no shadows (surfaces separate by tone and a 1 px rule), left-aligned, sentence case, no all-caps labels.
+- **Type:** Literata (variable) for page titles (`PageHeader`) and the wordmark only; Instrument Sans (variable) for everything else. Self-hosted through Fontsource (no CDN). Geist was removed. shadcn's generated dialog and sheet titles use `font-heading`; `ConfirmDialog` and the drawer override them with `font-sans` so the serif stays limited to page titles and the wordmark.
+- **Other options offered and not chosen:** "Transit line" (white and navy, status badges as station dots) and "Plain utility" (the Nova default with one accent).
+- **Reason:** fits the "Vault" name and long reading sessions; the alternatives were either gimmicky with one nav item or had no identity.
+
+### O2. Light and dark, following the system
+- **Detail:** both palettes live in `src/index.css` (`:root` and `.dark`, plain sRGB hex so contrast can be checked exactly, with `color-scheme` set per theme). The choice is Light, Dark or System (default), kept by an own `ThemeProvider` (`src/app/theme-provider.tsx`, `theme-context.ts`, `use-theme.ts`; pure helpers in `src/lib/theme.ts`) in `localStorage` under `jobvault.theme`; storage that is blocked is tolerated (the choice then lasts until reload). `main.tsx` applies the saved theme before the first render. No `next-themes`, no inline script (so a later Content-Security-Policy is unaffected).
+- **Where:** the choice lives in the user menu (Theme: Light, Dark, System).
+- **Status colours:** seven (Saved slate, Applied steel blue, Assessment ochre, Interview violet, Offer green, Rejected rose, Withdrawn grey), each with an icon and a text label, so colour is never the only signal. Tokens `--status-*`, `--status-*-foreground`, `--status-*-foot` exist in both themes.
+- **Contrast:** 80 text and non-text pairs (both themes) checked by script: text >= 4.5:1, focus ring and input borders >= 3:1, status foot >= 3:1 against both the page card and the badge. One pair failed on the first draft (the light input border, 2.87:1) and was darkened to `#6f8782`. Results: `docs/PROJECT_STATUS.md` section 13.
+
+### O3. A development-only component gallery
+- **Detail:** `/dev/components` (`src/app/pages/components-gallery-page.tsx`) shows colours, type, buttons, the seven status badges, visibility badges, empty and error states, skeletons, pagination, the confirm dialog and toasts. It is registered in `routes.tsx` only when `import.meta.env.DEV`, with the `import()` inside that check, inside the shell, not in the navigation. The production bundle was searched for its strings and for the devtools: none found.
+- **Reason:** no real page uses the building blocks until Stage 4, so this is the only honest way to look at them at three widths.
+
+### O4. `/` stays a temporary "Home"
+- **Detail:** one nav item, "Home" (`/`). The page is a `PageHeader` ("Welcome, {first name}", "Signed in as {email}") and an `EmptyState`. It does not call itself a dashboard. Stage 4 replaces it and renames the nav item. The sidebar is sparse (one item) until Stage 5; accepted so that no link is dead.
+
+### O5. A custom shell on shadcn `sheet`, not the shadcn `sidebar` component
+- **Detail:** at 1024 px and wider (`lg`) a fixed 15 rem sidebar and no top bar; below, a top bar (menu button and wordmark) and the same sidebar content in a left drawer (`sheet`: focus trap, Escape, focus returns to the menu button, closes on navigation and when the window grows). Only one of the two is mounted (`useMediaQuery` over `matchMedia`, `src/hooks/use-media-query.ts`), so there is one `nav` landmark at any width. Nav rows are 44 px tall under 1024 px (touch).
+- **Reason:** `sidebar` is about 700 generated lines (collapse, rail, sub-menus, a `sidebar_state` cookie) for features not needed, and it switches at 768 px. The roadmap listed a `Topbar` unconditionally; it exists only below 1024 px because a desktop bar would be empty.
+
+### O6. User menu in the sidebar footer; logout lives only there
+- **Detail:** `UserMenu` (avatar with initials fallback, name and email as text; the picture is requested with `referrerPolicy="no-referrer"`) opens a dropdown with the theme choice and "Sign out". The mutation moved to `useLogout()` (`src/features/auth/use-logout.ts`; same `endSession` on success); a failure shows the toast "We couldn't sign you out. Please try again." and the user stays signed in; while it is pending the item reads "Signing out…" and is disabled. `LogoutButton` had no remaining user and was deleted.
+
+### O7. Layout routes
+- **Detail:** `RootLayout` is a bare `<Outlet/>`. `ProtectedRoute` then `AppShell` for signed-in pages; `PublicOnlyRoute` then `PublicLayout` (wordmark and one centred column) for `/login`; `*` goes through `SiteLayout`: the shell for a signed-in user, the public frame otherwise (a splash while the session loads; a failed session check also gets the public frame, because the 404 page needs no session). `SessionSplash` and `AuthErrorScreen` are centred full-height screens (the error screen has its own `main`). Each layout has one `<main id="main-content">` and a shared `SkipLink`.
+
+### O8. `ConfirmDialog` uses `alert-dialog`
+- **Detail:** the roadmap said `dialog`. An alert dialog is the right role for a destructive confirmation: focus starts on Cancel, Tab stays inside, Escape cancels. The confirm button is a plain button (not `AlertDialogAction`, which closes the dialog before the caller knows the outcome); the caller closes on success. While `isPending` both buttons are disabled and Escape and the overlay are ignored. `dialog` is added by the stage that first needs it.
+
+### O9. `ErrorState` and `describeError`
+- **Detail:** `ErrorState` takes any value; `describeError` (`src/lib/describe-error.ts`) branches on `ApiError.code`, never on the message: `NETWORK_ERROR`, `TIMEOUT` and `INVALID_RESPONSE` (made up by the client) get our own plain text, a server-coded error shows the server's `message`, anything else (including a plain `Error`) a generic line, so internals never reach the screen. `role="alert"`; an optional Retry with a pending state. `AuthErrorScreen` uses it too.
+
+### O10. Toasts
+- **Detail:** `sonner` 2.0.8 through `src/components/shared/toaster.tsx`, mounted once in `AppProviders`, styled with the tokens and following the resolved theme. The shadcn `sonner` wrapper was not used (it needs `next-themes`). Rule: a toast confirms or reports an action the user just took, and an action keeps the same name on its button and in its toast; a failed page load uses `ErrorState`.
+
+### O11. Other building blocks
+- **Detail:** `PageHeader`, `EmptyState`, `LoadingSkeleton` (`rows` and `cards`; one `status` announcement, the shapes are hidden), `StatusBadge`, `VisibilityBadge` (outlined pill, Public or Private), `Pagination` (Previous, "Page 2 of 7", Next; hidden for one page or none; `aria-disabled` rather than `disabled` at the ends so keyboard focus is not lost). Domain types shared by features live in `src/types/` (`application-status`, `visibility`, `pagination`).
+
+### O12. Dependencies
+- **Detail:** added `sonner` 2.0.8, `@fontsource-variable/literata` 5.3.1, `@fontsource-variable/instrument-sans` 5.3.1; removed `@fontsource-variable/geist`. shadcn `sheet`, `dropdown-menu`, `avatar`, `skeleton`, `alert-dialog`, `badge` were generated by the CLI (`shadcn@4.24.1`, which reported only `cn` and `button` as dependencies, so no new npm package came from it). Versions were checked on the registry before installing.
+
+### O13. Density
+- **Detail:** compact-comfortable: 14 px UI text, 16 px reading text, 32 px controls on desktop, 44 px nav rows and menu button under 1024 px, content at most 72 rem wide.
+
+### O14. Left to Stage 9
+- **Detail:** moving focus to the new page on a route change and per-route document titles (also in `docs/KNOWN_ISSUES.md`).
+
+### O15. Differences from the plan, and what building it found
+- **Tokens are hex, not OKLCH** (the plan said "tuned in OKLCH"): exact sRGB values make the contrast script exact.
+- **Focus did not return to the opener of a controlled alert dialog.** Radix returns focus only to an `AlertDialogTrigger`; `ConfirmDialog` is controlled (opened from a button or a menu item), so a test showed focus falling to `body`. `ConfirmDialog` now remembers the element that had focus when it opened (layout effect, before Radix moves focus) and restores it on close. Covered by a test and a mutation check.
+- **Radix in jsdom needs stubs.** `src/test/browser-stubs.ts` provides `matchMedia` (with `setViewport()` and `setSystemDark()` helpers), `ResizeObserver`, pointer-capture and `scrollIntoView`; it also resets the viewport, `localStorage` and the `.dark` class after every test. Default test width is 1280 px.
+- **The Stage 2 tests changed**, because the home heading is now "Welcome, Jane" and Sign out is a menu item: the "clicked twice" logout test became "one request even if the menu is opened again while signing out", and the logout-failure test looks for the toast instead of an inline alert.
+- **Rendering the whole name as text:** the first-name heading takes the first whitespace-separated word, so a hostile name such as `<img src=x ...>` shows as the plain text `Welcome, <img`; the full name appears as text in the menu. A test asserts that no `img` or `b` element exists.
+- **Production bundle:** JS 671 kB (527 kB after Stage 2); Vite warns about chunks over 500 kB. Code splitting is Stage 9. All Fontsource subsets (latin, latin-ext, cyrillic, greek, vietnamese) are copied to `dist/assets`; a browser downloads only the ones a page's characters need (not measured).
+
+### O16. Not verified
+- Real Google sign-in, Atlas and the real backend (the browser run used a throwaway API stub on port 5000, as in Stage 2); screen readers; browsers other than Chromium; real devices or touch; whether a real Google avatar loads with `no-referrer`; a one-frame flash of the wrong theme on first paint for a saved dark theme; the contrast of anything not in the checked list; the 44 px target size beyond the two elements measured.
+
+### O17. Test-runner flakiness recurred on new test files
+- **Detail:** "Vitest failed to find the runner" (`docs/KNOWN_ISSUES.md` section 2.1, failure mode A) appeared on the **client** suite for the first time, on newly created test files (up to 6 consecutive runs of one file); it always cleared without a source change, and the full suite then passed three times in a row. Not investigated (same decision as for the server, L1).

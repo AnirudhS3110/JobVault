@@ -251,12 +251,23 @@ Limitations and unverified assumptions (`docs/DECISIONS.md` section J). Items th
 
 ### Frontend Stage 4 (dashboard, 2026-12-16)
 
-- **Not verified:** no real-browser check, no screenshot, no look at any width or at the dark theme (the 2 / 4+3 / 7 lane columns and the "Assessment" tab fitting at 1280 px are unconfirmed by eye); the real backend, so the numbers are never compared with real data and the response shape rests on `docs/API.md`; screen readers; other browsers; real devices. Stages 5 and 6 must add tests that `['dashboard']` is invalidated after save, status change and delete: until then a revisit within 30 s shows cached numbers.
+- **Browser check done later (Stage 5 session):** dashboard screenshots at 390, 820 and 1440 px were looked at, no overflow at three widths in both themes, and at 1280 px the seven lanes fit one row with the "Assessment" tab fitting (127 px lane, 103 px tab). **Not verified:** the real backend, so the numbers are never compared with real data and the response shape rests on `docs/API.md`; screen readers; other browsers; real devices. Stages 5 and 6 must add tests that `['dashboard']` is invalidated after save, status change and delete: until then a revisit within 30 s shows cached numbers.
 - **The OneDrive copy cannot run the tests or the build** for files written in the last hour ("Failed to resolve import", a different package each run; `docs/DECISIONS.md` P9). Everything was run from a copy outside OneDrive. This supports the OneDrive hypothesis in section 2.1 (still a hypothesis); moving the repository outside OneDrive is the user's call.
 - **Duplicated numbers.** Saved and Interviews appear in the panel and again as lanes (the API gives both). Accepted.
-- **The empty state has no action** (Explore does not exist yet); Stage 5 adds "Explore jobs".
+- **The empty state has no action** — fixed in Stage 5 ("Explore jobs").
 - **No error boundary on any route.** The dashboard validates its response (P5) so it cannot crash a render; other pages that cast their data would still show React Router's default error page on a wrong shape.
 - **Bundle** 690 kB (Vite warns above 500 kB); code splitting is Stage 9.
+
+### Frontend Stage 5 (Explore Jobs, 2026-12-16)
+
+- **Not verified:** the real backend and Atlas (everything ran against MSW and a throwaway stub); how the server's search matches real data; real Google profile pictures (the https-only rule has no test: jsdom never loads the image); screen readers; other browsers; real devices; the dark and 820 px layouts of Explore were checked for overflow only, not looked at; several taken screenshots (search, no match, markup, long title) were not looked at. Details: `docs/PROJECT_STATUS.md` section 13.
+- **Un-saving a job that is still "Saved" but has notes asks nothing** (`docs/DECISIONS.md` Q5): Explore does not know about notes, and removal deletes them for good. A "Saved" job can only have notes if the user added them in the tracker (Stage 6), so this gap opens with Stage 6; Stage 6 should decide whether the list needs a notes indicator or whether un-saving belongs to the tracker only.
+- **"Back to Explore" drops the search and page** (it links to `/explore`); the browser's back button keeps them.
+- **The sidebar does not mark "Explore" as current on a job page** (it matches one path).
+- **No "Open in tracker" link** until Stage 6 adds the route.
+- **The OneDrive copy fails in place** (8 of 22 test files at the start of the session; section 2.1, `docs/DECISIONS.md` Q11). Checks ran from a scratch copy; moving the repository out of OneDrive is the user's call.
+- **A save from another tab or device is only seen after the 30 s cache expires or a refetch** (no live updates in V1).
+- **Bundle** 717 kB (Vite warns above 500 kB); code splitting is Stage 9. **`fetchDashboard` still has its own response check** instead of `parseResponse` (not changed to avoid touching Stage 4).
 
 ## 5. Pending configuration (needs the user)
 

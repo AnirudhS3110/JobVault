@@ -5,8 +5,11 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(5000),
   CLIENT_URL: z.url().default('http://localhost:5173'),
-  // Optional until the first database-backed feature is implemented.
-  MONGODB_URI: z.string().min(1).optional(),
+  MONGODB_URI: z.string().min(1),
+  SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
+  GOOGLE_CLIENT_ID: z.string().min(1),
+  GOOGLE_CLIENT_SECRET: z.string().min(1),
+  GOOGLE_CALLBACK_URL: z.url().default('http://localhost:5000/api/auth/google/callback'),
 });
 
 export type Env = z.infer<typeof envSchema>;

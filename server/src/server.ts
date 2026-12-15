@@ -1,28 +1,48 @@
+import type { Server } from 'node:http';
 import { createApp } from './app.js';
+import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { env } from './config/env.js';
 
-const app = createApp();
+let server: Server | undefined;
 
-const server = app.listen(env.PORT, () => {
-  console.log(`JobVault API listening on port ${env.PORT} (${env.NODE_ENV})`);
-});
+async function start(): Promise<void> {
+  await connectDatabase(env.MONGODB_URI);
+  console.log('Connected to MongoDB');
 
-function shutdown(signal: string): void {
-  console.log(`${signal} received, shutting down...`);
-  server.close((err) => {
-    if (err) {
-      console.error('Error while closing server:', err);
-      process.exit(1);
-    }
-    process.exit(0);
+  const app = createApp();
+  server = app.listen(env.PORT, () => {
+    console.log(`JobVault API listening on port ${env.PORT} (${env.NODE_ENV})`);
   });
-  // Force exit if open connections keep the server alive.
-  setTimeout(() => process.exit(1), 10_000).unref();
 }
 
-process.on('SIGINT', () => shutdown('SIGINT'));
-process.on('SIGTERM', () => shutdown('SIGTERM'));
+async function shutdown(signal: string): Promise<void> {
+  console.log(`${signal} received, shutting down...`);
+  // Force exit if open connections keep the process alive.
+  setTimeout(() => process.exit(1), 10_000).unref();
+
+  try {
+    if (server) {
+      const httpServer = server;
+      await new Promise<void>((resolve, reject) => {
+        httpServer.close((err) => (err ? reject(err) : resolve()));
+      });
+    }
+    await disconnectDatabase();
+    process.exit(0);
+  } catch (err) {
+    console.error('Error during shutdown:', err);
+    process.exit(1);
+  }
+}
+
+process.on('SIGINT', () => void shutdown('SIGINT'));
+process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
 process.on('unhandledRejection', (reason) => {
   console.error('Unhandled promise rejection:', reason);
+});
+
+start().catch((err: unknown) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
 });

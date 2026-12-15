@@ -1,9 +1,13 @@
 import express from 'express';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
 import { errorHandler } from './middlewares/error.middleware.js';
+import { startTestDatabase, stopTestDatabase } from './test/database.js';
 import { AppError } from './utils/app-error.js';
+
+beforeAll(startTestDatabase);
+afterAll(stopTestDatabase);
 
 interface HealthBody {
   success: boolean;

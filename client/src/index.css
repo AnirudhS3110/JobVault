@@ -1,13 +1,21 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
+@import "@fontsource-variable/instrument-sans/wght.css";
+@import "@fontsource-variable/literata/wght.css";
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * "Archive" theme (docs/DECISIONS.md section O). Tokens are plain sRGB hex so the contrast of every
+ * text/background pair can be checked exactly; the pairs and ratios are reported in
+ * docs/PROJECT_STATUS.md section 13. Surfaces separate by tone (Paper, Margin, Sheet) and a 1 px rule,
+ * not by shadows.
+ */
 @theme inline {
-    --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', sans-serif;
+    --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+    /* Page titles and the wordmark only. Job titles and everything else stay in the sans face. */
+    --font-heading: 'Literata Variable', ui-serif, Georgia, serif;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -39,6 +47,27 @@
     --color-card: var(--card);
     --color-foreground: var(--foreground);
     --color-background: var(--background);
+    --color-status-saved: var(--status-saved);
+    --color-status-saved-foreground: var(--status-saved-foreground);
+    --color-status-saved-foot: var(--status-saved-foot);
+    --color-status-applied: var(--status-applied);
+    --color-status-applied-foreground: var(--status-applied-foreground);
+    --color-status-applied-foot: var(--status-applied-foot);
+    --color-status-assessment: var(--status-assessment);
+    --color-status-assessment-foreground: var(--status-assessment-foreground);
+    --color-status-assessment-foot: var(--status-assessment-foot);
+    --color-status-interview: var(--status-interview);
+    --color-status-interview-foreground: var(--status-interview-foreground);
+    --color-status-interview-foot: var(--status-interview-foot);
+    --color-status-offer: var(--status-offer);
+    --color-status-offer-foreground: var(--status-offer-foreground);
+    --color-status-offer-foot: var(--status-offer-foot);
+    --color-status-rejected: var(--status-rejected);
+    --color-status-rejected-foreground: var(--status-rejected-foreground);
+    --color-status-rejected-foot: var(--status-rejected-foot);
+    --color-status-withdrawn: var(--status-withdrawn);
+    --color-status-withdrawn-foreground: var(--status-withdrawn-foreground);
+    --color-status-withdrawn-foot: var(--status-withdrawn-foot);
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
     --radius-lg: var(--radius);
@@ -49,82 +78,141 @@
 }
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    color-scheme: light;
+    --background: #f2f5f3;
+    --foreground: #14292b;
+    --card: #ffffff;
+    --card-foreground: #14292b;
+    --popover: #ffffff;
+    --popover-foreground: #14292b;
+    --primary: #0e6b6b;
+    --primary-foreground: #ffffff;
+    --secondary: #e6ece9;
+    --secondary-foreground: #14292b;
+    --muted: #e6ece9;
+    --muted-foreground: #4a5f60;
+    --accent: #dde8e5;
+    --accent-foreground: #14292b;
+    --destructive: #b3261e;
+    --border: #cbd6d2;
+    --input: #6f8782;
+    --ring: #0e6b6b;
+    --chart-1: #0e6b6b;
+    --chart-2: #2b6cb0;
+    --chart-3: #b07400;
+    --chart-4: #6b4fb3;
+    --chart-5: #2f7d32;
+    --radius: 0.5rem;
+    --sidebar: #e6ece9;
+    --sidebar-foreground: #14292b;
+    --sidebar-primary: #0e6b6b;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #d5e1dd;
+    --sidebar-accent-foreground: #14292b;
+    --sidebar-border: #cbd6d2;
+    --sidebar-ring: #0e6b6b;
+
+    /* Status tabs: tinted fill, dark text, coloured foot. Each status also has an icon and a label. */
+    --status-saved: #e4e9ee;
+    --status-saved-foreground: #34495c;
+    --status-saved-foot: #5b6b7a;
+    --status-applied: #e1ecf7;
+    --status-applied-foreground: #1b4f82;
+    --status-applied-foot: #2b6cb0;
+    --status-assessment: #f6ead2;
+    --status-assessment-foreground: #7a4a00;
+    --status-assessment-foot: #b07400;
+    --status-interview: #ece6f8;
+    --status-interview-foreground: #4b3590;
+    --status-interview-foot: #6b4fb3;
+    --status-offer: #e0f0e1;
+    --status-offer-foreground: #1f5e24;
+    --status-offer-foot: #2f7d32;
+    --status-rejected: #f8e3e0;
+    --status-rejected-foreground: #8a2a20;
+    --status-rejected-foot: #b3382c;
+    --status-withdrawn: #e8e8e6;
+    --status-withdrawn-foreground: #484848;
+    --status-withdrawn-foot: #777770;
 }
 
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    color-scheme: dark;
+    --background: #0f1b1c;
+    --foreground: #e6efed;
+    --card: #162829;
+    --card-foreground: #e6efed;
+    --popover: #162829;
+    --popover-foreground: #e6efed;
+    --primary: #5cc4be;
+    --primary-foreground: #0a1718;
+    --secondary: #1e3436;
+    --secondary-foreground: #e6efed;
+    --muted: #1e3436;
+    --muted-foreground: #9db5b2;
+    --accent: #243d3f;
+    --accent-foreground: #e6efed;
+    --destructive: #f0857d;
+    --border: #2a4143;
+    --input: #5f7c7d;
+    --ring: #5cc4be;
+    --chart-1: #5cc4be;
+    --chart-2: #6ea8e0;
+    --chart-3: #d9a441;
+    --chart-4: #9b86e0;
+    --chart-5: #6dbe72;
+    --sidebar: #0b1516;
+    --sidebar-foreground: #e6efed;
+    --sidebar-primary: #5cc4be;
+    --sidebar-primary-foreground: #0a1718;
+    --sidebar-accent: #1e3436;
+    --sidebar-accent-foreground: #e6efed;
+    --sidebar-border: #2a4143;
+    --sidebar-ring: #5cc4be;
+
+    --status-saved: #23313d;
+    --status-saved-foreground: #c3d2df;
+    --status-saved-foot: #8ca0b3;
+    --status-applied: #1b3350;
+    --status-applied-foreground: #bbd8f5;
+    --status-applied-foot: #6ea8e0;
+    --status-assessment: #43320f;
+    --status-assessment-foreground: #f3d79b;
+    --status-assessment-foot: #d9a441;
+    --status-interview: #312a52;
+    --status-interview-foreground: #d5cbf5;
+    --status-interview-foot: #9b86e0;
+    --status-offer: #1b3d20;
+    --status-offer-foreground: #bce5be;
+    --status-offer-foot: #6dbe72;
+    --status-rejected: #4a211d;
+    --status-rejected-foreground: #f5c6c0;
+    --status-rejected-foot: #e5776b;
+    --status-withdrawn: #2e2f2e;
+    --status-withdrawn-foreground: #d0d0cc;
+    --status-withdrawn-foot: #959590;
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
-    }
+  }
   body {
     @apply bg-background text-foreground;
-    }
+  }
   html {
     @apply font-sans;
-    }
+  }
+}
+
+/* No decorative motion for people who ask for less; Radix open/close transitions are shortened too. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

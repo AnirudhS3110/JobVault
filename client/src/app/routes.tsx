@@ -1,15 +1,45 @@
 import type { RouteObject } from 'react-router-dom'
 import { HomePage } from '@/app/pages/home-page'
 import { NotFoundPage } from '@/app/pages/not-found-page'
+import { LoginPage } from '@/features/auth/login-page'
+import { ProtectedRoute, PublicOnlyRoute } from '@/features/auth/route-guards'
+import { AppShell } from '@/layouts/app-shell'
+import { PublicLayout } from '@/layouts/public-layout'
 import { RootLayout } from '@/layouts/root-layout'
+import { SiteLayout } from '@/layouts/site-layout'
+
+// Development only: the shared building blocks in every state. The import() sits inside the DEV check, so
+// the production build contains neither the route nor the page (checked by searching dist/).
+const developmentRoutes: RouteObject[] = import.meta.env.DEV
+  ? [
+      {
+        path: 'dev/components',
+        lazy: async () => {
+          const { ComponentsGalleryPage } = await import('@/app/pages/components-gallery-page')
+          return { Component: ComponentsGalleryPage }
+        },
+      },
+    ]
+  : []
 
 // Each stage adds its own routes here, and only routes that exist (no placeholder pages).
+// Pages for signed-in users go inside the AppShell under ProtectedRoute, and their nav item goes in
+// layouts/nav-items.ts; /login is for visitors only.
 export const routes: RouteObject[] = [
   {
     element: <RootLayout />,
     children: [
-      { index: true, element: <HomePage /> },
-      { path: '*', element: <NotFoundPage /> },
+      {
+        element: <PublicOnlyRoute />,
+        children: [{ element: <PublicLayout />, children: [{ path: 'login', element: <LoginPage /> }] }],
+      },
+      {
+        element: <ProtectedRoute />,
+        children: [
+          { element: <AppShell />, children: [{ index: true, element: <HomePage /> }, ...developmentRoutes] },
+        ],
+      },
+      { element: <SiteLayout />, children: [{ path: '*', element: <NotFoundPage /> }] },
     ],
   },
 ]

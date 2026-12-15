@@ -1,11 +1,21 @@
-// Temporary landing page. Stage 2 (authentication) and Stage 3 (application shell) replace it.
+import { Inbox } from 'lucide-react'
+import { EmptyState } from '@/components/shared/empty-state'
+import { PageHeader } from '@/components/shared/page-header'
+import { useAuthenticatedUser } from '@/features/auth/use-auth'
+
+// Temporary signed-in landing page. Stage 4 replaces it with the dashboard and renames the nav item.
 export function HomePage() {
+  const user = useAuthenticatedUser()
+  const firstName = user.name.split(/\s+/)[0] ?? user.name
+
   return (
     <>
-      <h1 className="text-3xl font-semibold tracking-tight">JobVault</h1>
-      <p className="mt-2 text-muted-foreground">
-        A community-powered job opportunity organizer and application tracker.
-      </p>
+      <PageHeader title={`Welcome, ${firstName}`} description={`Signed in as ${user.email}`} />
+      <EmptyState
+        icon={Inbox}
+        title="Nothing here yet"
+        description="Your job feed, tracker and dashboard will appear here as they are added."
+      />
     </>
   )
 }

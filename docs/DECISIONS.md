@@ -1,0 +1,205 @@
+# JobVault — Decision Log
+
+Records decisions made so far. Each entry notes **who decided / where it is recorded** and the **reason, where one is known**. If no reason was recorded, the entry says so rather than guessing.
+
+Source legend:
+
+- **Docs** — stated in `CLAUDE.md` or `docs/*.md` (the agreed source of truth).
+- **User** — chosen by the user in conversation.
+- **Assistant (approved)** — proposed by Claude and explicitly approved by the user.
+- **Assistant** — an implementation detail chosen by Claude within the approved plan; not separately reviewed.
+
+Per `CLAUDE.md`, changing a Docs-sourced decision requires explaining why and asking first.
+
+---
+
+## A. Stack and architecture
+
+### A1. TypeScript stack: Node.js, Express, MongoDB/Mongoose, React
+- **Source:** Docs (`CLAUDE.md` Technology Stack).
+- **Detail:** Backend: Node.js, Express, TypeScript, MongoDB Atlas, Mongoose, Zod, Passport (Google OpenID Connect), Redis + BullMQ, Playwright, Gemini (optional), Vitest + Supertest. Frontend: React, Vite, TypeScript, Tailwind, shadcn/ui, TanStack Query, React Hook Form, Zod, Axios.
+- **Reason:** not recorded in the docs.
+- **Status:** only the server-side parts through authentication exist.
+
+### A2. Feature-oriented architecture with layered responsibilities
+- **Source:** Docs (`CLAUDE.md`, `docs/ARCHITECTURE.md` §1, §3, §4).
+- **Detail:** `server/src/modules/<feature>/` with routes → middleware → controller → service → (repository where useful) → Mongoose model; Zod validators per feature. Controllers stay thin; business logic lives in services. Repositories only where they add real value.
+- **Reason (Docs):** separation of HTTP, validation, business logic and persistence; avoid unnecessary abstractions.
+- **Applied so far:** `modules/health` and `modules/auth` follow it. No repository layer was needed for auth.
+
+### A3. Separate extraction worker, communicating via BullMQ/Redis; polling in V1
+- **Source:** Docs (`CLAUDE.md`, `docs/ARCHITECTURE.md` §2, §5, §8).
+- **Detail:** the worker runs as its own process (entry `src/workers/extraction.worker.ts`), never inside an API request. The frontend polls extraction status; no WebSockets in V1. A Job is never auto-published when extraction finishes; the user must confirm.
+- **Reason (Docs):** user verification is required before an extracted job is published; WebSockets are out of V1 scope.
+- **Status:** not implemented.
+
+### A4. Job data and application tracking kept separate
+- **Source:** Docs (`CLAUDE.md`, `docs/DATABASE.md`, `docs/PRD.md`).
+- **Detail:** a shared `Job` never stores an individual user's status; per-user tracking lives in `Application` with a unique `(userId, jobId)` index.
+- **Status:** not implemented yet (Job and Application models do not exist).
+
+### A5. Visibility: PUBLIC and PRIVATE only in V1
+- **Source:** Docs (`docs/PRD.md` §3.4, `docs/DATABASE.md` §6–§7).
+- **Detail:** COMMUNITY visibility and Community collections are V2; do not implement in V1. Jobs use soft delete (`deletedAt`).
+
+### A6. Backend-first, incremental delivery with approval gates
+- **Source:** Docs (`CLAUDE.md` Development Workflow and Current Development Priority) and User.
+- **Detail:** order is foundation → auth → jobs → bookmarks/applications → worker → dashboard/testing → frontend. For each feature: present a plan, wait for approval, implement in small steps, add tests, run checks, report honestly. The user explicitly requires approval before moving to the next major feature.
+
+---
+
+## B. Project setup
+
+### B1. Backend directory is `server/` (lowercase)
+- **Source:** User (asked to rename `Server/` to `server/`, consistent with docs).
+- **Reason:** docs (`docs/ARCHITECTURE.md` §4) and the user's instructions say `server/`. The directory was originally created as `Server/`.
+- **How:** renamed with `git mv` via a temporary name so Git recorded a rename on Windows.
+- **Gotcha:** a stale Vitest cache (`server/node_modules/.vite`) still referred to the old path after the rename and made tests fail until deleted.
+
+### B2. ESM with `NodeNext`
+- **Source:** User (kept the `"type": "module"` they had set; chose ESM when asked).
+- **Reason:** matches the user's existing `package.json` edit and the client, per the option presented. No further reason recorded.
+- **Consequence:** relative imports end in `.js`; `tsx` runs dev, `tsc` builds to `dist/`, `node dist/server.js` runs production.
+
+### B3. Strict TypeScript settings
+- **Source:** Assistant (approved plan), following `CLAUDE.md` ("explicit types, avoid `any`").
+- **Detail:** `strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`, `noImplicitReturns`, `noUnusedLocals`, `noUnusedParameters`, `verbatimModuleSyntax`, `forceConsistentCasingInFileNames`, `types: ["node"]`. `tsconfig.build.json` excludes tests and `src/test`.
+
+### B4. TypeScript pinned to `~6.0.3` (not 7.x)
+- **Source:** Assistant, flagged to the user.
+- **Reason:** `typescript-eslint` 8.76 declares a peer range of `>=4.8.4 <6.1.0`; `npm install` refused TypeScript 7.0.2 alongside it. The client already uses `~6.0.3`.
+- **Revisit when:** typescript-eslint supports TypeScript 7.
+
+### B5. Removed out-of-scope dependencies
+- **Source:** User (chose "remove out-of-scope ones").
+- **Detail:** removed `playwright`, `bcryptjs`, `jsonwebtoken`, `express-rate-limit`, `@types/jsonwebtoken`. Re-add when their module needs them (Playwright with extraction; a rate limiter if/when decided). `bcryptjs` has no use because V1 has no passwords (`docs/PRD.md` §3.1).
+
+### B6. Request logging with morgan
+- **Source:** User (chose morgan over pino).
+- **Reason:** simple, small, matches "basic" request logging. Format `combined` in production, `dev` otherwise, off in tests. There is no structured/JSON logging yet.
+
+### B7. ESLint with type-aware `typescript-eslint`
+- **Source:** User asked for ESLint; configuration is Assistant.
+- **Detail:** `server/eslint.config.js` applies `recommendedTypeChecked` to `src/**/*.ts` and additionally errors on `no-explicit-any`, `no-floating-promises`, `no-misused-promises`, `consistent-type-imports`. Reason for the extra rules: `CLAUDE.md` says to avoid `any` and not to silently ignore errors.
+
+### B8. Environment configuration validated with Zod
+- **Source:** Assistant (approved plan); requirement from `CLAUDE.md` (secrets in env vars, provide `.env.example`).
+- **Detail:** `server/src/config/env.ts` parses `process.env`, exits at import time with a readable message if invalid, and exports a frozen `env`. Secrets are required with no defaults. `MONGODB_URI` was optional in the foundation step and became required once auth needed the database.
+
+### B9. No empty placeholder folders
+- **Source:** Assistant (approved plan).
+- **Reason:** avoid over-engineering (`CLAUDE.md`); folders are added with their features.
+
+### B10. Commits
+- **Source:** Docs (`CLAUDE.md` Git Standards) and User.
+- **Detail:** conventional commits (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`), focused. Claude commits only when asked. The commit history is listed in `docs/PROJECT_STATUS.md` §2.
+- **No `Co-Authored-By` trailer:** the user asked that commits not carry one. The first three commits (`c614766`, `64bc4d0`, `ffafe34`) were made before this request and do have it; `7685d6d` and later do not. Reason not recorded beyond the user's preference.
+- **Split:** the user chose to keep authentication source and tests (`feat:`) separate from documentation (`docs:`), and to keep the already-committed foundation separate.
+
+---
+
+## C. API conventions
+
+### C1. Response envelope
+- **Source:** Assistant (approved) — proposed because `docs/API.md` was empty; the user accepted it and asked for it to be documented.
+- **Detail:** success `{ "success": true, "data": ... }`; error `{ "success": false, "error": { "code", "message", "details?" } }`. Clients branch on `code`. Documented in `docs/API.md`.
+- **Exception:** the Google callback returns browser redirects, not JSON.
+
+### C2. Centralized error handling
+- **Source:** Docs (`CLAUDE.md`); implementation Assistant (approved plan).
+- **Detail:** `server/src/middlewares/error.middleware.ts` maps `AppError` to its status/code, `ZodError` to 400 `VALIDATION_ERROR`, bad JSON to 400 `INVALID_JSON`, oversized bodies to 413, and everything else to 500 `INTERNAL_SERVER_ERROR` with a generic message. Internal details are logged server-side and never returned. Express 5 forwards async errors, so no async wrapper exists.
+
+### C3. REST, `/api` base path, health endpoint
+- **Source:** Docs (REST communication) and User (`GET /api/health` required in the foundation step).
+
+### C4. Security headers and CORS
+- **Source:** Assistant (approved plan), from `docs/ARCHITECTURE.md` §9 ("restrict CORS to trusted origins").
+- **Detail:** `helmet()`; CORS allows only `CLIENT_URL` with credentials; `x-powered-by` disabled; JSON body limit 1 MB (value chosen by the Assistant, no recorded reason beyond a conservative default).
+
+---
+
+## D. Authentication and sessions
+
+### D1. Google sign-in only; no username/password
+- **Source:** Docs (`docs/PRD.md` §3.1).
+
+### D2. Passport.js with Google OpenID Connect via `passport-openidconnect`
+- **Source:** Docs require Passport with Google OpenID Connect; the specific package was **User** (chose `passport-openidconnect` over `passport-google-oauth20`).
+- **Reason (as presented when chosen):** real OIDC against Google's issuer, with state and nonce handled; matches the documented "OpenID Connect" wording. `passport-google-oauth20` is OAuth 2.0 and would deviate slightly from the wording.
+- **Implementation choices (Assistant):**
+  - Verify callback takes 5 arguments so the library skips the userinfo request and passes the ID token. The library checks issuer, audience, expiry, `state` and `nonce`; the application decodes the token payload and validates `sub`, `email`, `email_verified`, `name`, `picture` with Zod. The token's signature is not verified by the application because it is received directly from Google's token endpoint over TLS (the library documents that the signature checks are out of its scope).
+  - `nonce` is enabled explicitly (it is opt-in in this library).
+  - Scope `profile email`.
+
+### D3. Server-side sessions: `express-session` + `connect-mongo`
+- **Source:** User (chose it over a signed JWT cookie and over a Redis session store).
+- **Reason (as presented when chosen):** server-side sessions let logout truly invalidate a session; the cookie holds only an opaque ID; fits Passport's standard session flow; no new infrastructure. A JWT cookie cannot revoke tokens before expiry without extra work. A Redis store would bring Redis in earlier than planned (`CLAUDE.md` schedules Redis with BullMQ).
+- **Detail:** `server/src/config/session.ts`. Sessions live in the `sessions` collection in the same MongoDB database.
+
+### D4. Cookie: HTTP-only, `SameSite=Lax`, `Secure` in production, 7 days
+- **Source:** Docs require secure, HTTP-only cookies (`CLAUDE.md`); the specific attributes were **Assistant (approved plan)**.
+- **Reason:** no reason was recorded for the specific attributes (`Lax`, 7 days); they were part of the plan the user approved. For context only (not a recorded rationale): `Lax` is the common default that still sends the cookie on top-level navigations such as the redirect back from Google, and `POST` logout (D5) relies on it for CSRF resistance.
+- **Caveat:** `SameSite=Lax` may not work if the production frontend and API end up on different registrable domains; see `docs/KNOWN_ISSUES.md`.
+
+### D5. Logout is `POST /api/auth/logout`, public and idempotent
+- **Source:** Assistant (approved plan).
+- **Reason:** `POST` prevents a cross-site link or image from logging a user out; idempotent so repeated or signed-out calls succeed.
+
+### D6. Identity rules
+- **Source:** Assistant (approved plan), supporting `docs/DATABASE.md` and `CLAUDE.md` security rules.
+- **Detail:** users are identified by Google account ID (`sub` → `googleId`), not by email; unverified Google emails are rejected (403 `EMAIL_NOT_VERIFIED`); a different Google account with an already-registered email is rejected (409 `EMAIL_ALREADY_REGISTERED`); name, email and picture are not refreshed on later logins (kept minimal; no recorded product requirement).
+- **`req.user`:** always derived from the session, never from client input (`CLAUDE.md`). Only the user ID is stored in the session; the user is reloaded from MongoDB on each request, so a deleted user's session becomes invalid.
+
+### D7. Failed sign-in redirects instead of returning JSON
+- **Source:** Assistant (approved plan).
+- **Reason:** the callback is a browser navigation; the user is sent to `CLIENT_URL/login?error=auth_failed`. No `returnTo` handling: successful login always redirects to `CLIENT_URL`.
+
+### D8. Server connects to MongoDB before listening
+- **Source:** Assistant (approved plan).
+- **Detail:** `server.ts` connects first and exits on failure; `createApp()` requires an established Mongoose connection because the session store uses its client. `/api/health` does not check the database.
+
+### D9. Profile endpoint scope
+- **Source:** Assistant (approved plan).
+- **Detail:** only `GET /api/auth/me`; `docs/PRD.md` mentions a "basic user profile" without defining editing, so editing was deferred.
+
+---
+
+## E. Database
+
+### E1. MongoDB Atlas with Mongoose
+- **Source:** Docs (`CLAUDE.md`, `docs/DATABASE.md`).
+- **Detail:** connection utility `server/src/config/database.ts`; connection string from `MONGODB_URI`. No Atlas cluster has been connected yet by the assistant; only the user can supply the URI.
+
+### E2. User model
+- **Source:** Docs (`docs/DATABASE.md` §1); additions Assistant.
+- **Detail:** fields `googleId` (unique), `email` (unique, lowercased, trimmed), `name`, `profilePicture` (nullable), timestamps. See `docs/PROJECT_STATUS.md` §8.
+
+### E3. Unique indexes rely on Mongoose index building
+- **Source:** Assistant.
+- **Detail:** unique indexes are declared in the schema. Tests call `User.init()` before relying on them. `autoIndex` is left at Mongoose's default.
+
+---
+
+## F. Testing
+
+### F1. Vitest + Supertest + `mongodb-memory-server`
+- **Source:** Docs name Vitest and Supertest; `mongodb-memory-server` was **User** (chosen over mocking the model layer or a separate Atlas test database).
+- **Reason (as presented when chosen):** tests exercise the real Mongoose schema, unique indexes and the real session store without network dependency on Atlas. Cost: a MongoDB binary (about 880 MB) is downloaded into `server/node_modules/.cache` on the first run.
+- **Detail:** each test file starts its own in-memory server (`server/src/test/database.ts`); non-secret test env values are set in `server/src/test/setup-env.ts`; `hookTimeout` is 120 s for the first download.
+
+### F2. A fake Passport strategy stands in for Google in flow tests
+- **Source:** Assistant.
+- **Reason:** the real Google round trip cannot be automated. The fake feeds an ID token into the real `authenticateGoogleUser()`, so claim validation, user creation, session login, `/me` and logout run for real. The real strategy is tested separately only for its outbound redirect and failure handling.
+
+---
+
+## G. Security rules carried forward (from `CLAUDE.md`)
+
+Not yet exercised, but binding on upcoming work:
+
+- Derive the authenticated user from the session; enforce ownership and visibility on every resource.
+- Validate all external input with Zod.
+- Validate URLs before passing them to Playwright; prevent SSRF (block localhost, private IP ranges, unsafe redirects); apply timeouts and resource limits; never bypass authentication barriers, CAPTCHAs or access restrictions.
+- Never hardcode or log secrets; never expose API keys to the frontend.
+- Missing or uncertain extracted information stays `null`; never invent it (`docs/PRD.md`, `docs/ARCHITECTURE.md` §6).
+- Do not display fabricated percentage progress for extraction (`docs/ARCHITECTURE.md` §5).

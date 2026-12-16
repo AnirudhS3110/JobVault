@@ -48,8 +48,10 @@ Every response uses one of two shapes.
 | 400 | `INVALID_JSON` | Request body is not valid JSON. |
 | 401 | `UNAUTHORIZED` | Authentication required or session invalid. |
 | 403 | `FORBIDDEN` | Authenticated but not allowed to access the resource. |
+| 403 | `ORIGIN_NOT_ALLOWED` | A POST, PATCH or DELETE came from a browser origin other than `CLIENT_URL` (CSRF guard). Requests with no `Origin` and no cross-site `Sec-Fetch-Site` (curl, servers) are not affected. |
 | 404 | `NOT_FOUND` | Route or resource does not exist (or is not visible to the user). |
 | 413 | `PAYLOAD_TOO_LARGE` | Request body exceeds the size limit (1 MB). |
+| 429 | `RATE_LIMITED` | Too many requests. Per 15 minutes: 30 on `/api/auth` per IP, 1500 on `/api` per user (health excluded), 300 writes per user. `RateLimit-*` headers say when to retry. |
 | 500 | `INTERNAL_SERVER_ERROR` | Unexpected server error. |
 
 Feature modules may add their own codes; they are documented with the endpoints that use them. Any route that does not exist returns `404 NOT_FOUND`; an invalid `:id` in a path is `400 VALIDATION_ERROR`.

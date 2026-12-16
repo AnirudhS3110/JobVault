@@ -279,14 +279,14 @@ That run is from before the tracker table (2026-12-17). After it, `tsc -b` and `
 
 ## Known limitations
 
-Version 1 has these limits on purpose. The full list is in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+Version 1 has these limits on purpose.
 
 - **LinkedIn is not extracted automatically.** LinkedIn does not allow automated page reading, and JobVault does not bypass access restrictions. A LinkedIn URL is rejected with a clear message and the job can be added by hand. Other sites are read only if their `robots.txt` allows it.
 - **Extraction depends on the site.** Pages behind a login or CAPTCHA, or with little structured data, may produce partial results. The user always reviews them first.
 - **Polling, not real-time.** The client asks for the extraction status repeatedly. This is simple, but every poll is a request.
 - **No communities yet.** A job is either public or private. Community sharing is planned for Version 2.
 - **Flaky tests on a busy machine** (see [Testing](#testing)).
-- **Cookie settings for deployment.** The session cookie is `SameSite=Lax`, so a frontend and a backend on different registrable domains will not share a session. This is an open decision for deployment.
+- **Cookie settings for deployment.** The session cookie is `SameSite=Lax`, so the frontend and the backend must sit on one parent domain (for example `app.example.com` and `api.example.com`) over https. The API logs a warning at start-up in production if `CLIENT_URL` and `GOOGLE_CALLBACK_URL` look cross-site. Decision X in `docs/DECISIONS.md`.
 
 ## Future Roadmap for V2
 
@@ -326,10 +326,9 @@ I used three tools, one for each stage of the work.
 
 **2. Automated baseline and flaky-test triage**
 
-- *Task:* run type checks, lint, all tests and both builds, and match any failure to the known failure modes.
-- *What Code0 found:* type checks, lint and builds passed. The server suite passed 2 of 4 runs, and the client's own `npm test` failed while `--maxWorkers=3` passed 740 of 740. Every failure was a timeout or a start-up failure on a busy machine, and no application bug was found. It also found two timeouts that were not in my known-issues list.
-- *What I did myself:* I committed the Vite configuration fix for OneDrive ([`70cc351`](https://github.com/AnirudhS3110/JobVault/commit/70cc351)) before the client runs. I stopped the worker before the integration test, so it would not take the test's queue jobs. I closed the browsers and paused OneDrive for the quiet-machine runs. After that, three more server runs were all green.
-- *Outcome:* test reliability on a busy machine is the finding, and the new failure modes are written into the known-issues document. One integration failure was an HTTP 503 from the Gemini service, not a code defect.
+- *Task:* run type checks, lint, all tests and both builds, and diagnose any failure.
+- *What Code0 found:* type checks, lint and builds passed. The server suite passed 2 of 4 runs, and the client's own `npm test` failed while `--maxWorkers=3` passed 740 of 740. Every failure was a timeout or a start-up failure on a busy machine, and no application bug was found.- *What I did myself:* I committed the Vite configuration fix for OneDrive ([`70cc351`](https://github.com/AnirudhS3110/JobVault/commit/70cc351)) before the client runs. I stopped the worker before the integration test, so it would not take the test's queue jobs. I closed the browsers and paused OneDrive for the quiet-machine runs. After that, three more server runs were all green.
+- *Outcome:* test reliability on a busy machine is the finding. One integration failure was an HTTP 503 from the Gemini service, not a code defect.
 
 **3. Tracker redesign: from a Kanban board to a table**
 
@@ -357,7 +356,6 @@ I used three tools, one for each stage of the work.
 - *What I did myself:* I approved every stage, and I asked for the later tracker redesign (activity 3) after using the first version.
 - *Outcome:* the client has 740 passing tests in 70 files before the tracker redesign, and typecheck, lint and the production build pass.
 
-Further Code0 sessions (security and SSRF tests, extraction failure diagnosis, ownership and concurrency tests, real sign-in debugging) are planned in [docs/TEST_PLAN.md](docs/TEST_PLAN.md). Their results are added to [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) as each phase finishes.
 
 ## Documentation
 
@@ -372,6 +370,5 @@ Further Code0 sessions (security and SSRF tests, extraction failure diagnosis, o
 | [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | What is built and how it was verified |
 | [docs/TEST_PLAN.md](docs/TEST_PLAN.md) | The test plan |
 | [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) | Test results with evidence |
-| [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | What is unverified, limited or still to do |
 | [client/README.md](client/README.md) | Frontend scripts, structure and conventions |
 

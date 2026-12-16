@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
+import { deploymentWarnings } from './config/deployment-check.js';
 import { env } from './config/env.js';
 import { Application } from './modules/applications/application.model.js';
 import { ExtractionTask } from './modules/extraction/extraction.model.js';
@@ -11,6 +12,12 @@ let server: Server | undefined;
 let extractionProducer: ExtractionProducer | undefined;
 
 async function start(): Promise<void> {
+  if (env.NODE_ENV === 'production') {
+    for (const warning of deploymentWarnings(env.CLIENT_URL, env.GOOGLE_CALLBACK_URL)) {
+      console.warn(`Deployment warning: ${warning}`);
+    }
+  }
+
   await connectDatabase(env.MONGODB_URI);
   console.log('Connected to MongoDB');
 

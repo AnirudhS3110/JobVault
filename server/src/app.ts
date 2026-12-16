@@ -4,7 +4,13 @@ import helmet from 'helmet';
 import passport from 'passport';
 import { env } from './config/env.js';
 import { createSessionMiddleware } from './config/session.js';
+import { csrfGuard } from './middlewares/csrf.middleware.js';
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware.js';
+import {
+  createRateLimiters,
+  DEFAULT_RATE_LIMITS,
+  type RateLimitOptions,
+} from './middlewares/rate-limit.middleware.js';
 import { requestLogger } from './middlewares/request-logger.middleware.js';
 import { applicationsRouter } from './modules/applications/applications.routes.js';
 import { configurePassport } from './modules/auth/auth.passport.js';
@@ -16,11 +22,14 @@ import { jobsRouter } from './modules/jobs/jobs.routes.js';
 
 export interface AppOptions {
   extraction?: ExtractionRouterOptions;
+  /** Rate limits. Defaults to DEFAULT_RATE_LIMITS, except under NODE_ENV=test where limiting is off unless given. */
+  rateLimit?: RateLimitOptions;
 }
 
 /** Builds the Express app. Requires an established Mongoose connection (session store). */
 export function createApp(options: AppOptions = {}): Express {
   const app = express();
+  const rateLimitOptions = options.rateLimit ?? (env.NODE_ENV === 'test' ? undefined : DEFAULT_RATE_LIMITS);
 
   app.disable('x-powered-by');
   if (env.NODE_ENV === 'production') {
@@ -31,6 +40,7 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(helmet());
   app.use(cors({ origin: env.CLIENT_URL, credentials: true }));
   app.use(requestLogger);
+  app.use('/api', csrfGuard);
   app.use(express.json({ limit: '1mb' }));
   app.use(createSessionMiddleware());
 
@@ -39,6 +49,14 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(passport.session());
 
   app.use('/api/health', healthRouter);
+
+  // Health stays unlimited (probes). Limiters run after Passport so they can key on the user.
+  if (rateLimitOptions) {
+    const limiters = createRateLimiters(rateLimitOptions);
+    app.use('/api/auth', limiters.auth);
+    app.use('/api', limiters.general, limiters.write);
+  }
+
   app.use('/api/auth', authRouter);
   app.use('/api/jobs', jobsRouter);
   app.use('/api/applications', applicationsRouter);

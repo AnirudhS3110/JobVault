@@ -14,6 +14,8 @@ The system contains:
 - Playwright and Chromium.
 - Optional Gemini API integration.
 
+![JobVault architecture: the React client, the Express API, MongoDB, the Redis queue and the separate extraction worker with Playwright, headless Chrome and optional Gemini](architecture-flow.png)
+
 ## 2. Backend Architecture
 
 The Express API handles:

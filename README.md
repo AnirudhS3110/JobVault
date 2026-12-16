@@ -43,15 +43,17 @@ The numbered steps are explained under [Application architecture](#application-a
 
 ## Features
 
-- **Sign in with Google.** No passwords are stored. Sessions use secure, HTTP-only cookies.
-- **Add a job from a link.** Paste a URL. A background worker opens the public page, extracts the title, company, location, skills and other details, and shows them to you for review. Nothing is saved until you confirm. Missing information is left empty, never guessed.
-- **Add a job by hand.** If extraction fails or the site is restricted, you can always type the job in yourself.
-- **Public or private.** Publish a job so every signed-in user can see it, or keep it visible only to you.
-- **Explore.** Browse public jobs, newest first, and search them by keyword.
-- **Bookmark and track.** Saving a job creates your own tracking record. Move it through **Saved → Applied → Assessment → Interview → Offer**, or mark it **Rejected** or **Withdrawn**. Add notes and dates. The tracker is a Kanban board.
-- **My contributions.** See, edit and delete the jobs you added.
-- **Dashboard.** Saved jobs, applications, interviews and jobs contributed, all counted from your real records.
-- **Respectful extraction.** Pages are read only if `robots.txt` allows it. Login walls and CAPTCHAs are never bypassed. LinkedIn is not read automatically (see [Known limitations](#known-limitations)).
+| Feature | What it does |
+|---|---|
+| **Sign in with Google** | No passwords are stored. Sessions use secure, HTTP-only cookies. |
+| **Add a job from a link** | Paste a URL. A background worker opens the public page, extracts the title, company, location, skills and other details, and shows them to you for review. Nothing is saved until you confirm. Missing information is left empty, never guessed. |
+| **Add a job by hand** | If extraction fails or the site is restricted, you can always type the job in yourself. |
+| **Public or private** | Publish a job so every signed-in user can see it, or keep it visible only to you. |
+| **Explore** | Browse public jobs, newest first, and search them by keyword. |
+| **Bookmark and track** | Saving a job creates your own tracking record. Move it through **Saved → Applied → Assessment → Interview → Offer**, or mark it **Rejected** or **Withdrawn**. Add notes and dates. The tracker is a Kanban board. |
+| **My contributions** | See, edit and delete the jobs you added. |
+| **Dashboard** | Saved jobs, applications, interviews and jobs contributed, all counted from your real records. |
+| **Respectful extraction** | Pages are read only if `robots.txt` allows it. Login walls and CAPTCHAs are never bypassed. LinkedIn is not read automatically (see [Known limitations](#known-limitations)). |
 
 A shared job and a person's application to it are stored separately, so one user's status never appears on a job that others can see.
 

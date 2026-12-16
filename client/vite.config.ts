@@ -30,6 +30,9 @@ export default defineConfig(({ mode }) => {
       },
     },
     resolve: {
+      // This repo lives in a OneDrive folder, which turns node_modules into cloud-file reparse points. Without this,
+      // Vite 8 cannot resolve any bare import ("react", "cn", ...) even though Node can. Harmless on a normal disk.
+      preserveSymlinks: true,
       alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
     },
     server: {

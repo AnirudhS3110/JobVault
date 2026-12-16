@@ -285,8 +285,7 @@ Version 1 has these limits on purpose.
 - **Extraction depends on the site.** Pages behind a login or CAPTCHA, or with little structured data, may produce partial results. The user always reviews them first.
 - **Polling, not real-time.** The client asks for the extraction status repeatedly. This is simple, but every poll is a request.
 - **No communities yet.** A job is either public or private. Community sharing is planned for Version 2.
-- **Flaky tests on a busy machine** (see [Testing](#testing)).
-- **Cookie settings for deployment.** The session cookie is `SameSite=Lax`, so the frontend and the backend must sit on one parent domain (for example `app.example.com` and `api.example.com`) over https. The API logs a warning at start-up in production if `CLIENT_URL` and `GOOGLE_CALLBACK_URL` look cross-site. Decision X in `docs/DECISIONS.md`.
+- **One parent domain in production.** The session cookie is `SameSite=Lax`, so the frontend and the API must be on one parent domain over https (for example `app.example.com` and `api.example.com`).
 
 ## Future Roadmap for V2
 
@@ -313,7 +312,7 @@ I used three tools, one for each stage of the work.
 
 **2. Foundation with Claude Code.** I used Claude Code only to lay the initial foundation of the project from the plan I had made with ChatGPT.
 
-**3. Implementation and testing with Code0.** I then worked with **Code0** to complete the stagewise implementation and the testing. For testing, I ran it against the project, following [docs/TEST_PLAN.md](docs/TEST_PLAN.md), and recorded what it found in [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md). It reports failures and unverified items as they are, rather than marking them as passing. Afterwards I also used it to **build one feature**, the tracker redesign below, through its plan-first workflow (it asks questions, writes a plan, waits for my approval, then builds task by task).
+**3. Implementation and testing with Code0.** I then worked with **Code0** to complete the stagewise implementation and the testing. For testing, I ran it against the project, following [docs/TEST_PLAN.md](docs/TEST_PLAN.md), and recorded what it found in [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md). It reports failures and unverified items as they are, rather than marking them as passing. Afterwards I also used it to **build two changes**, the tracker redesign and the security hardening below, through its plan-first workflow (it asks questions, writes a plan, waits for my approval, then builds task by task).
 
 ### Code0 activities
 
@@ -355,6 +354,14 @@ I used three tools, one for each stage of the work.
 - *Where it was honest:* it recorded what each stage verified and what it did not, for example the unconfirmed real browser checks, instead of marking them passing.
 - *What I did myself:* I approved every stage, and I asked for the later tracker redesign (activity 3) after using the first version.
 - *Outcome:* the client has 740 passing tests in 70 files before the tracker redesign, and typecheck, lint and the production build pass.
+
+**6. Security checks and hardening**
+
+- *Task:* after the security tests in [docs/TEST_PLAN.md](docs/TEST_PLAN.md), I picked two gaps from the known-limitations list to fix: **rate limiting** and **CSRF protection**. I also asked it to settle the open cookie decision for deployment.
+- *What Code0 did:* it asked me which two gaps and which deployment shape, then wrote a plan that I approved. The decisions: a CSRF guard that rejects write requests from any origin other than the frontend (no frontend change); `express-rate-limit` with three tiers (sign-in per IP, all requests per user, writes per user); and one parent domain for the frontend and API, which keeps the `SameSite=Lax` cookie working. The API now also logs a start-up warning in production if the configured URLs look cross-site or are not https. It recorded the decisions as section X in [docs/DECISIONS.md](docs/DECISIONS.md) and added the new `403` and `429` errors to [docs/API.md](docs/API.md).
+- *Where it was honest:* the earlier security run (Phase 2) had already reported three unfixed findings, including a `500` for an unsupported `Content-Encoding` header and prompt-injection limits in the AI extraction, instead of hiding them. For this change it states that **no new tests were written and the test suite was not run**, because I asked it to save tokens. Only `tsc --noEmit`, `eslint .` and the build were run, and all passed. The rate-limit numbers are its own judgement and are kept in one place so they can be tuned.
+- *What I did myself:* I chose which two gaps to fix, chose the one-parent-domain deployment, approved the plan, and decided to skip the new tests. Still to do by me: run `npm --prefix server test` once and use the app at `http://localhost:5173`, since writes from any other origin now get `403`.
+- *Outcome:* typecheck, lint and build are clean. The behaviour itself is **not yet verified by a test run**.
 
 
 ## Documentation

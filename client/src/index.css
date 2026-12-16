@@ -210,11 +210,11 @@
 }
 
 /*
- * The one deliberate motion (docs/DECISIONS.md V5): a tracker card whose move the server has just saved wears a ring
- * in its lane's colour (the colour comes from a utility class, see lane-styles.ts), steady for a moment and then
- * fading out. The card has the attribute for 2 s (LANDED_MS in use-landed.ts); 0.6 s + 1.2 s of animation fit inside.
+ * The one deliberate motion (docs/DECISIONS.md V5): a tracker row whose status change the server has just saved wears a
+ * ring in its status colour (the colour comes from a utility class, see lane-styles.ts), steady for a moment and then
+ * fading out. The row has the attribute for 2 s (LANDED_MS in use-landed.ts); 0.6 s + 1.2 s of animation fit inside.
  */
-li[data-landed] {
+[data-landed] {
   outline-style: solid;
   outline-width: 2px;
   outline-offset: 2px;
@@ -238,7 +238,7 @@ li[data-landed] {
   }
 
   /* Shortened, the fade would end at once and leave no ring at all: keep the ring steady for its 2 s instead. */
-  li[data-landed] {
+  [data-landed] {
     animation: none !important;
   }
 }

@@ -1,33 +1,25 @@
 // The words of the tracker, in one place so the pages and their tests cannot drift apart.
-// The unit is "job" in the lanes; a stored record is a "tracker entry" only where it must be told apart from the job.
+// The unit is "job" in the table; a stored record is a "tracker entry" only where it must be told apart from the job.
 
 import type { ApplicationStatus } from '@/types/application-status'
 import { APPLICATION_STATUS_LABELS } from '@/types/application-status'
 
 export const TRACKER_TITLE = 'Tracker'
-export const TRACKER_DESCRIPTION = 'Follow each job from Saved to an answer. Drag a card to another lane, or use its menu.'
-export const BOARD_LABEL = 'Tracker board'
-export const LOAD_TRACKER_ERROR_TITLE = "Couldn't load this lane"
+export const TRACKER_DESCRIPTION = 'Follow each job from Saved to an answer. Pick a status above to narrow the list, or tick rows to change several at once.'
+export const LOAD_TRACKER_ERROR_TITLE = "Couldn't load some of your jobs"
 export const EMPTY_TRACKER_TITLE = 'Nothing in your tracker yet'
 export const EMPTY_TRACKER_DESCRIPTION = 'Save a job from Explore and it will appear here under Saved.'
 export const EXPLORE_JOBS_ACTION = 'Explore jobs'
 
-export const laneLabel = (status: ApplicationStatus) => `${APPLICATION_STATUS_LABELS[status]} jobs`
-export const LANE_EMPTY = 'None'
-export const laneCount = (loaded: number, total: number) => (loaded < total ? `${loaded} of ${total}` : String(total))
-export const showMoreLabel = (left: number) => `Show ${Math.min(left, 100)} more (${left} left)`
-export const LOADING_LANE_LABEL = 'Loading this lane'
+export const showMoreJobs = (left: number) => `Show more (${left} left)`
+export const LOADING_TABLE_LABEL = 'Loading your jobs'
+export const jobsShown = (count: number) => `${count === 1 ? '1 job' : `${count} jobs`} shown`
 
-// Cards
+// Rows
 export const UNAVAILABLE_TITLE = 'Job not available'
-export const NO_NOTES = 'No notes'
-export const savedOn = (date: string) => `Saved ${date}`
-export const appliedOn = (date: string) => `Applied ${date}`
 export const changedOn = (date: string) => `Moved ${date}`
 export const MOVE_MENU_LABEL = 'Change status'
 export const moveMenuLabel = (title: string) => `Change status of ${title}`
-export const DRAG_HANDLE_LABEL = 'Drag to another lane'
-export const dragHandleLabel = (title: string) => `Drag ${title} to another lane`
 export const STATUS_MENU_TITLE = 'Move to'
 export const NO_TITLE_NAME = 'this job'
 
@@ -45,7 +37,7 @@ export const LOADING_DETAIL_LABEL = 'Loading this job from your tracker'
 export const LOAD_DETAIL_ERROR_TITLE = "Couldn't load this job"
 export const GONE_TITLE = 'This job is no longer in your tracker'
 export const GONE_DESCRIPTION = 'It was removed, here or on another device.'
-export const CLOSE_SHEET_TARGET = 'Back to the board'
+export const CLOSE_SHEET_TARGET = 'Back to the list'
 export const VIEW_JOB = 'View job'
 export const ORIGINAL_POSTING = 'Original posting'
 export const STATUS_FIELD_LABEL = 'Status'
@@ -84,13 +76,49 @@ export const SAVE_FAILED = "Couldn't save your changes"
 export const REMOVED = 'Removed from your tracker'
 export const REMOVE_FAILED = "Couldn't remove this job from your tracker"
 
-// Drag announcements (read aloud by screen readers)
-export const DRAG_INSTRUCTIONS =
-  'To pick up a job, press Space. Use the left and right arrow keys to choose a status, then press Space to drop it, or Escape to cancel.'
-export const announcePickedUp = (title: string, status: ApplicationStatus) =>
-  `Picked up ${title}, now ${APPLICATION_STATUS_LABELS[status]}.`
-export const announceOver = (title: string, status: ApplicationStatus) =>
-  `${title} is over ${APPLICATION_STATUS_LABELS[status]}.`
-export const announceDropped = (title: string, status: ApplicationStatus) =>
-  `${title} dropped in ${APPLICATION_STATUS_LABELS[status]}.`
-export const announceCancelled = (title: string) => `Cancelled. ${title} stays where it was.`
+// The table: stage bar, toolbar, columns
+export const STAGE_BAR_LABEL = 'Filter by status'
+export const stageLabel = (status: ApplicationStatus, total: number | null) =>
+  total === null ? `${APPLICATION_STATUS_LABELS[status]}: couldn't load` : `${APPLICATION_STATUS_LABELS[status]}: ${total === 1 ? '1 job' : `${total} jobs`}`
+export const SEARCH_LABEL = 'Search your jobs'
+export const SEARCH_PLACEHOLDER = 'Search title, company or location'
+export const SELECT_ALL_LABEL = 'Select all jobs'
+export const selectedCount = (count: number) => `${count} selected`
+export const MANAGE_SELECTED = 'Manage selected'
+export const MANAGE_STATUS = 'Status'
+export const MANAGE_REMOVE_GROUP = 'Remove'
+export const ADD_JOB = 'Add job'
+export const TABLE_LABEL = 'Tracked jobs'
+export const selectRowLabel = (title: string) => `Select ${title}`
+export const NO_VALUE = '—'
+export const NO_MATCHES_TITLE = 'No jobs match'
+export const NO_MATCHES_DESCRIPTION = 'Try another word, or clear the search and the status filter.'
+export const CLEAR_FILTERS = 'Clear filters'
+export const TABLE_NOTE = 'Search and sorting cover the jobs loaded so far.'
+
+export const COLUMN_LABELS = {
+  title: 'Job position',
+  company: 'Company',
+  salary: 'Salary',
+  location: 'Location',
+  status: 'Status',
+  savedAt: 'Date saved',
+  closingDate: 'Deadline',
+  appliedAt: 'Date applied',
+} as const
+
+// Several rows at once (Manage Selected): one message for all of them
+export const jobsCount =(count: number) => (count === 1 ? '1 job' : `${count} jobs`)
+export const toastMovedMany = (count: number, status: ApplicationStatus) => `Moved ${jobsCount(count)} to ${APPLICATION_STATUS_LABELS[status]}`
+export const toastMovedSome = (done: number, total: number, status: ApplicationStatus) =>
+  `Moved ${done} of ${jobsCount(total)} to ${APPLICATION_STATUS_LABELS[status]}`
+export const MOVE_SOME_FAILED_DESCRIPTION = (failed: number) =>
+  `${jobsCount(failed)} could not be changed and kept ${failed === 1 ? 'its' : 'their'} old status.`
+export const removeManyTitle = (count: number) => `Remove ${jobsCount(count)} from your tracker?`
+export const REMOVE_MANY_DESCRIPTION =
+  "Removing them deletes their statuses, notes and dates. Jobs can be saved again from Explore, but those will be gone, and a job its poster has hidden or removed can't be saved again. This can't be undone."
+export const removeManyAction = (count: number) => (count === 1 ? REMOVE_ACTION : `Remove ${count} jobs`)
+export const REMOVE_MANY_FAILED = "Couldn't remove these jobs from your tracker"
+export const toastRemovedMany = (count: number) => `Removed ${jobsCount(count)} from your tracker`
+export const toastRemovedSome = (done: number, total: number) => `Removed ${done} of ${jobsCount(total)} from your tracker`
+export const REMOVE_SOME_FAILED_DESCRIPTION = (failed: number) => `${jobsCount(failed)} could not be removed and ${failed === 1 ? 'is' : 'are'} still in your tracker.`

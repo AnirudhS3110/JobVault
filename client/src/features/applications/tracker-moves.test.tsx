@@ -12,6 +12,7 @@ import { APPLIED_STAMP, fakeJobsServer, makeJob, makeJobs, serverErrorEnvelope }
 import { server } from '@/test/msw-server'
 import { renderApp } from '@/test/render'
 import { track } from '@/test/tracker-fixtures'
+import { rowOf, titlesIn } from '@/test/tracker-table-helpers'
 
 const LOAD_WAIT = { timeout: 3000 }
 
@@ -25,12 +26,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
 })
-
-const lane = (label: string) => screen.getByRole('region', { name: `${label} jobs` })
-const titlesIn = (label: string) =>
-  within(lane(label))
-    .queryAllByRole('listitem')
-    .map((card) => within(card).getByRole('heading', { level: 3 }).textContent)
 
 /** Three jobs: Job 1 and Job 2 are Saved (Job 2 changed last), Job 3 is Applied. */
 function openTracker() {
@@ -106,7 +101,7 @@ describe('moving a card with its menu', () => {
     await moveWithMenu(user, 'Job 1', 'Applied')
 
     expect(APPLIED_STAMP.startsWith('2026-12-16')).toBe(true)
-    await waitFor(() => expect(within(lane('Applied')).getByText('Applied 16 Dec 2026')).toBeInTheDocument(), LOAD_WAIT)
+    await waitFor(() => expect(within(rowOf('Job 1')).getByText('16 Dec 2026', { selector: 'time[datetime^="2026-12-16"]' })).toBeInTheDocument(), LOAD_WAIT)
   })
 
   it('does nothing when the status it already has is chosen', async () => {
@@ -152,7 +147,6 @@ describe('undoing a refused move', () => {
 
     expect(titlesIn('Saved')).toEqual(['Job 2', 'Job 1'])
     expect(titlesIn('Offer')).toEqual([])
-    expect(within(lane('Offer')).getByText('None')).toBeInTheDocument()
   })
 
   it('puts a card back in the middle of its lane, not at the top', async () => {
@@ -258,11 +252,11 @@ describe('what else a move changes', () => {
 })
 
 describe('the page before any move', () => {
-  it('has a menu on every card named after its job', async () => {
+  it('has a menu and a tick box on every row, named after its job', async () => {
     openTracker()
     await loaded()
     expect(screen.getByRole('button', { name: 'Change status of Job 3' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Drag Job 3 to another lane' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Select Job 3' })).toBeInTheDocument()
     expect(makeJob().title).toBeTruthy()
   })
 })

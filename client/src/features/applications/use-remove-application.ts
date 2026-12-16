@@ -10,6 +10,15 @@ import { jobKeys } from '@/features/jobs/jobs-api'
 import { describeError } from '@/lib/describe-error'
 import { isApiError } from '@/services/api-error'
 
+/** `DELETE` for one record; a 404 counts as removed (it is gone in another tab, which is what was asked for). */
+export async function removeRecord(application: TrackedApplication): Promise<void> {
+  try {
+    await deleteApplication(application.id)
+  } catch (error) {
+    if (!(isApiError(error) && error.code === 'NOT_FOUND')) throw error
+  }
+}
+
 /**
  * Removes a record from the tracker for good. Not optimistic: the person has just confirmed and a wrong guess
  * would bring a deleted card back. A 404 counts as removed (gone in another tab: what was asked for).
@@ -19,13 +28,7 @@ export function useRemoveApplication() {
 
   return useMutation<void, unknown, TrackedApplication>({
     mutationKey: [TRACKER_MUTATION, 'remove'],
-    mutationFn: async (application) => {
-      try {
-        await deleteApplication(application.id)
-      } catch (error) {
-        if (!(isApiError(error) && error.code === 'NOT_FOUND')) throw error
-      }
-    },
+    mutationFn: removeRecord,
     onSuccess: (_result, application) => {
       dropRecord(queryClient, application.id)
       queryClient.setQueriesData({ queryKey: jobKeys.all }, (data: unknown) => withApplication(data, application.jobId, null))

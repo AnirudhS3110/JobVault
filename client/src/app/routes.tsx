@@ -59,7 +59,7 @@ export const routes: RouteObject[] = [
               { path: 'jobs/new', handle: { title: 'Add job' } satisfies RouteHandle, lazy: loadPage(() => import('@/features/extraction/add-job-page'), 'AddJobPage') },
               // A job's own title is not known when the route matches, so every job page shares one title.
               { path: 'jobs/:id', handle: { title: 'Job' } satisfies RouteHandle, lazy: loadPage(() => import('@/features/jobs/job-detail-page'), 'JobDetailPage') },
-              { path: 'tracker', handle: { title: 'Tracker' } satisfies RouteHandle, lazy: loadPage(() => import('@/features/applications/tracker-page'), 'TrackerPage') },
+              { path: 'tracker', handle: { title: 'Tracker', wide: true } satisfies RouteHandle, lazy: loadPage(() => import('@/features/applications/tracker-page'), 'TrackerPage') },
               { path: 'contributions', handle: { title: 'My contributions' } satisfies RouteHandle, lazy: loadPage(() => import('@/features/contributions/contributions-page'), 'ContributionsPage') },
               // Reached from the user menu, so it has no navigation item.
               { path: 'profile', handle: { title: 'Profile' } satisfies RouteHandle, lazy: loadPage(() => import('@/features/profile/profile-page'), 'ProfilePage') },

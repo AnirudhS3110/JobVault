@@ -100,15 +100,15 @@ describe('Tracker', () => {
     renderApp(path)
   }
 
-  it('finds nothing on the board', async () => {
+  it('finds nothing in the table', async () => {
     openTracker((fake, [a, b, c, d]) => {
       track(fake, a!, 'SAVED', { notes: 'Ask about the team' })
       track(fake, b!, 'APPLIED')
       track(fake, c!, 'INTERVIEW')
       track(fake, d!, 'REJECTED')
     })
-    await screen.findByRole('region', { name: 'Tracker board' }, LOAD_WAIT)
-    await screen.findByRole('region', { name: 'Interview jobs' }, LOAD_WAIT)
+    await screen.findByRole('region', { name: 'Tracked jobs' }, LOAD_WAIT)
+    await screen.findByRole('button', { name: 'Interview: 1 job' }, LOAD_WAIT)
 
     await expectNoAxeViolations()
   }, SLOW)

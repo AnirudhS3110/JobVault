@@ -107,7 +107,7 @@ Users can update their status independently.
 
 A shared Job record must never contain an individual user's application status.
 
-The tracker uses a simple Kanban interface in the frontend.
+The tracker shows one row per tracked job in a sortable table in the frontend, with the seven statuses as a bar that filters it, search, and a way to change the status of, or remove, several selected rows at once (`docs/DECISIONS.md` W; it replaced the earlier Kanban board).
 
 Users can add personal notes and record relevant application dates.
 

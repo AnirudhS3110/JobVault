@@ -1,22 +1,27 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { toast } from 'sonner'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { meSignedIn } from '@/test/auth-handlers'
 import { fakeJobsServer, makeJob, makeJobs } from '@/test/jobs-handlers'
 import { server } from '@/test/msw-server'
 import { renderApp } from '@/test/render'
 import { appId, track } from '@/test/tracker-fixtures'
+import { allTitles, rowOf, titlesIn } from '@/test/tracker-table-helpers'
 import { APPLICATION_STATUSES } from '@/types/application-status'
 
 const LOAD_WAIT = { timeout: 3000 }
 // A failed load is retried twice with a growing pause before the error shows.
 const ERROR_WAIT = { timeout: 8000 }
 
-const lane = (label: string) => screen.getByRole('region', { name: `${label} jobs` })
-const findLane = (label: string) => screen.findByRole('region', { name: `${label} jobs` }, LOAD_WAIT)
-const cardsIn = (label: string) => within(lane(label)).queryAllByRole('listitem')
-const titlesIn = (label: string) => cardsIn(label).map((card) => within(card).getByRole('heading', { level: 3 }).textContent)
+let toastSuccess: ReturnType<typeof vi.spyOn>
+beforeEach(() => {
+  toastSuccess = vi.spyOn(toast, 'success')
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 function openTracker(setup: (fake: ReturnType<typeof fakeJobsServer>) => void = () => undefined, jobs = makeJobs(4), path = '/tracker') {
   const fake = fakeJobsServer(jobs)
@@ -25,41 +30,32 @@ function openTracker(setup: (fake: ReturnType<typeof fakeJobsServer>) => void = 
   return { fake, jobs, ...renderApp(path) }
 }
 
-describe('tracker board', () => {
-  it('draws the seven lanes in pipeline order, inside one scrollable region', async () => {
-    openTracker()
+/** Job 1 and Job 2 Saved (Job 2 changed last), Job 3 Interview, Job 4 Rejected. */
+const fourJobs = (fake: ReturnType<typeof fakeJobsServer>) => {
+  const [a, b, c, d] = makeJobs(4)
+  track(fake, a!, 'SAVED', { statusUpdatedAt: '2026-12-10T10:00:00.000Z' })
+  track(fake, b!, 'SAVED', { statusUpdatedAt: '2026-12-12T10:00:00.000Z' })
+  track(fake, c!, 'INTERVIEW', { statusUpdatedAt: '2026-12-11T10:00:00.000Z' })
+  track(fake, d!, 'REJECTED', { statusUpdatedAt: '2026-12-09T10:00:00.000Z' })
+}
 
-    const board = await screen.findByRole('region', { name: 'Tracker board' }, LOAD_WAIT)
-    expect(board).toHaveAttribute('tabindex', '0')
-    const lanes = [...board.querySelectorAll('[data-lane]')].map((element) => element.getAttribute('data-lane'))
-    expect(lanes).toEqual([...APPLICATION_STATUSES])
-  })
+const loaded = () => waitFor(() => expect(allTitles()).toHaveLength(4), LOAD_WAIT)
+const stage = (name: string) => screen.getByRole('button', { name })
 
-  it('titles each lane with a level 2 heading, so the card titles (level 3) do not skip a level under the page heading', async () => {
-    openTracker((fake) => track(fake, makeJobs(1)[0]!, 'APPLIED'))
+async function openManageMenu(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: /Manage selected/ }))
+}
 
-    const board = await screen.findByRole('region', { name: 'Tracker board' }, LOAD_WAIT)
-    const headings = within(board).getAllByRole('heading', { level: 2 })
-    expect(headings.map((heading) => heading.textContent)).toEqual(['Saved', 'Applied', 'Assessment', 'Interview', 'Offer', 'Rejected', 'Withdrawn'])
-    // The heading belongs to its own lane.
-    expect(headings.map((heading) => heading.closest('[data-lane]')?.getAttribute('data-lane'))).toEqual([...APPLICATION_STATUSES])
-  })
+describe('tracker table', () => {
+  it('shows one row per job, the latest status change first, whatever the status', async () => {
+    openTracker(fourJobs)
 
-  it('puts each record in the lane of its status, newest status change first', async () => {
-    const { jobs } = openTracker((fake) => {
-      const [a, b, c, d] = makeJobs(4)
-      track(fake, a!, 'SAVED', { statusUpdatedAt: '2026-12-10T10:00:00.000Z' })
-      track(fake, b!, 'SAVED', { statusUpdatedAt: '2026-12-12T10:00:00.000Z' })
-      track(fake, c!, 'INTERVIEW')
-      track(fake, d!, 'REJECTED')
-    })
-
-    await waitFor(() => expect(titlesIn('Saved')).toEqual(['Job 2', 'Job 1']), LOAD_WAIT)
+    await loaded()
+    expect(allTitles()).toEqual(['Job 2', 'Job 3', 'Job 1', 'Job 4'])
+    expect(titlesIn('Saved')).toEqual(['Job 2', 'Job 1'])
     expect(titlesIn('Interview')).toEqual(['Job 3'])
     expect(titlesIn('Rejected')).toEqual(['Job 4'])
     expect(titlesIn('Applied')).toEqual([])
-    expect(within(lane('Applied')).getByText('None')).toBeInTheDocument()
-    expect(jobs).toHaveLength(4)
   })
 
   it('asks the server for one status at a time, 100 per page', async () => {
@@ -71,22 +67,18 @@ describe('tracker board', () => {
     expect(params.every(([, page, limit]) => page === '1' && limit === '100')).toBe(true)
   })
 
-  it('shows the job, the company, the start of the notes and the dates on a card', async () => {
-    const job = makeJob({ title: 'Backend Engineer', company: 'Acme' })
+  it('shows the job, the company, the salary, the location, the status and the dates in a row', async () => {
+    const job = makeJob({ title: 'Backend Engineer', company: 'Acme', salary: '$120k', location: 'Berlin', closingDate: '2026-12-31T00:00:00.000Z' })
     openTracker((fake) => {
-      track(fake, job, 'APPLIED', {
-        notes: 'Sent CV to Sam',
-        savedAt: '2026-12-01T10:00:00.000Z',
-        appliedAt: '2026-12-03T00:00:00.000Z',
-      })
+      track(fake, job, 'APPLIED', { savedAt: '2026-12-01T10:00:00.000Z', appliedAt: '2026-12-03T00:00:00.000Z' })
     }, [job])
 
-    const card = (await within(await findLane('Applied')).findByRole('listitem', {}, LOAD_WAIT))
-    expect(within(card).getByRole('link', { name: 'Backend Engineer' })).toHaveAttribute('href', expect.stringContaining('?application='))
-    expect(within(card).getByText('Acme')).toBeInTheDocument()
-    expect(within(card).getByText('Sent CV to Sam')).toBeInTheDocument()
-    expect(within(card).getByText('Saved 1 Dec 2026')).toBeInTheDocument()
-    expect(within(card).getByText('Applied 3 Dec 2026')).toBeInTheDocument()
+    await waitFor(() => expect(allTitles()).toEqual(['Backend Engineer']), LOAD_WAIT)
+    const row = within(rowOf('Backend Engineer'))
+    expect(row.getByRole('link', { name: 'Backend Engineer' })).toHaveAttribute('href', expect.stringContaining('?application='))
+    for (const text of ['Acme', '$120k', 'Berlin', 'Applied', '1 Dec 2026', '31 Dec 2026', '3 Dec 2026']) {
+      expect(row.getByText(text)).toBeInTheDocument()
+    }
   })
 
   it('shows text from people as text, never as markup', async () => {
@@ -95,43 +87,113 @@ describe('tracker board', () => {
       track(fake, job, 'SAVED', { notes: '<script>alert(1)</script>' })
     }, [job])
 
-    const card = (await within(await findLane('Saved')).findByRole('listitem', {}, LOAD_WAIT))
-    expect(within(card).getByText('<img src=x onerror=alert(1)>Dev')).toBeInTheDocument()
-    expect(within(card).getByText('<b>Evil</b>')).toBeInTheDocument()
-    expect(card.querySelector('img, b, script')).toBeNull()
+    await waitFor(() => expect(allTitles()).toEqual(['<img src=x onerror=alert(1)>Dev']), LOAD_WAIT)
+    expect(screen.getByText('<b>Evil</b>')).toBeInTheDocument()
+    expect(document.querySelector('table img, table b, table script')).toBeNull()
   })
 
-  it('says what the poster did to a job instead of showing it, and keeps the person\'s notes', async () => {
+  it("says what the poster did to a job instead of showing it", async () => {
     const jobs = makeJobs(3)
     openTracker((fake) => {
-      track(fake, jobs[0]!, 'APPLIED', { notes: 'Call Sam on Monday' })
-      track(fake, jobs[1]!, 'APPLIED', { notes: 'Second one' })
+      track(fake, jobs[0]!, 'APPLIED')
+      track(fake, jobs[1]!, 'APPLIED')
       track(fake, jobs[2]!, 'APPLIED')
       fake.unavailable.set(jobs[0]!.id, { state: 'HIDDEN_BY_POSTER', reason: null })
       fake.unavailable.set(jobs[1]!.id, { state: 'REMOVED', reason: 'FAKE_OR_MISLEADING' })
       fake.unavailable.set(jobs[2]!.id, { state: 'REMOVED', reason: 'REMOVED_BY_CREATOR' })
     }, jobs)
 
-    await waitFor(() => expect(cardsIn('Applied')).toHaveLength(3), LOAD_WAIT)
-    const applied = within(lane('Applied'))
-    expect(applied.getByText('Job posting hidden by the poster')).toBeInTheDocument()
-    expect(applied.getByText('The poster marked this posting as fake or misleading')).toBeInTheDocument()
-    expect(applied.getByText('Removed by the poster')).toBeInTheDocument()
-    expect(applied.getByText('Call Sam on Monday')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryAllByRole('rowheader')).toHaveLength(3), LOAD_WAIT)
+    expect(screen.getByText('Job posting hidden by the poster')).toBeInTheDocument()
+    expect(screen.getByText('The poster marked this posting as fake or misleading')).toBeInTheDocument()
+    expect(screen.getByText('Removed by the poster')).toBeInTheDocument()
     // Nothing about the job itself: not its title, not its company.
-    expect(applied.queryByText(/Job \d/)).not.toBeInTheDocument()
-    expect(applied.queryByText(/Company \d/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Job \d/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Company \d/)).not.toBeInTheDocument()
   })
 
-  it('shows the empty state with a way to Explore when every lane is empty', async () => {
+  it('shows the empty state with a way to Explore when every status is empty', async () => {
     openTracker(undefined, [makeJob()])
 
     expect(await screen.findByRole('heading', { name: 'Nothing in your tracker yet' }, LOAD_WAIT)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Explore jobs' })).toHaveAttribute('href', '/explore')
-    expect(screen.queryByRole('region', { name: 'Tracker board' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+})
+
+describe('the stage bar', () => {
+  it('counts each status, and a dash is a status with none', async () => {
+    openTracker(fourJobs)
+
+    await loaded()
+    expect(stage('Saved: 2 jobs')).toHaveTextContent('2')
+    expect(stage('Interview: 1 job')).toHaveTextContent('1')
+    expect(stage('Applied: 0 jobs')).toHaveTextContent('–')
   })
 
-  it('keeps the other lanes when one lane fails, and retries only that lane', async () => {
+  it('narrows the table to a status, and shows everything again when it is pressed a second time', async () => {
+    const user = userEvent.setup()
+    openTracker(fourJobs)
+    await loaded()
+
+    await user.click(stage('Saved: 2 jobs'))
+    expect(allTitles()).toEqual(['Job 2', 'Job 1'])
+    expect(stage('Saved: 2 jobs')).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(stage('Interview: 1 job'))
+    expect(allTitles()).toEqual(['Job 3'])
+
+    await user.click(stage('Interview: 1 job'))
+    expect(allTitles()).toEqual(['Job 2', 'Job 3', 'Job 1', 'Job 4'])
+    expect(stage('Interview: 1 job')).toHaveAttribute('aria-pressed', 'false')
+  })
+})
+
+describe('search and sorting', () => {
+  it('searches the title, the company and the location', async () => {
+    const user = userEvent.setup()
+    openTracker(fourJobs)
+    await loaded()
+
+    await user.type(screen.getByRole('searchbox', { name: 'Search your jobs' }), 'company 3')
+
+    expect(allTitles()).toEqual(['Job 3'])
+  })
+
+  it('says nothing matches, and clears the search and the status filter on request', async () => {
+    const user = userEvent.setup()
+    openTracker(fourJobs)
+    await loaded()
+    await user.click(stage('Saved: 2 jobs'))
+
+    await user.type(screen.getByRole('searchbox', { name: 'Search your jobs' }), 'zzz')
+    expect(screen.getByRole('heading', { name: 'No jobs match' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(allTitles()).toHaveLength(4)
+    expect(screen.getByRole('searchbox', { name: 'Search your jobs' })).toHaveValue('')
+  })
+
+  it('sorts by a column up, then down, then back to the default order', async () => {
+    const user = userEvent.setup()
+    openTracker(fourJobs)
+    await loaded()
+
+    await user.click(screen.getByRole('button', { name: 'Job position' }))
+    expect(allTitles()).toEqual(['Job 1', 'Job 2', 'Job 3', 'Job 4'])
+    expect(screen.getByRole('columnheader', { name: 'Job position' })).toHaveAttribute('aria-sort', 'ascending')
+
+    await user.click(screen.getByRole('button', { name: 'Job position' }))
+    expect(allTitles()).toEqual(['Job 4', 'Job 3', 'Job 2', 'Job 1'])
+    expect(screen.getByRole('columnheader', { name: 'Job position' })).toHaveAttribute('aria-sort', 'descending')
+
+    await user.click(screen.getByRole('button', { name: 'Job position' }))
+    expect(allTitles()).toEqual(['Job 2', 'Job 3', 'Job 1', 'Job 4'])
+  })
+})
+
+describe('loading', () => {
+  it('keeps the other statuses when one fails, and retries only that one', async () => {
     const user = userEvent.setup()
     let failing = true
     openTracker((fake) => {
@@ -146,30 +208,115 @@ describe('tracker board', () => {
       }),
     )
 
-    const offer = await within(await screen.findByRole('region', { name: 'Offer jobs' }, LOAD_WAIT)).findByRole('alert', {}, ERROR_WAIT)
-    expect(within(offer).getByText("Couldn't load this lane")).toBeInTheDocument()
-    expect(await within(lane('Saved')).findByRole('listitem', {}, LOAD_WAIT)).toBeInTheDocument()
+    const alert = await screen.findByRole('alert', {}, ERROR_WAIT)
+    expect(within(alert).getByText("Couldn't load some of your jobs")).toBeInTheDocument()
+    expect(stage("Offer: couldn't load")).toHaveTextContent('?')
+    expect(titlesIn('Saved')).toEqual(['Backend Engineer'])
 
     failing = false
-    await user.click(within(offer).getByRole('button', { name: 'Try again' }))
-    await waitFor(() => expect(within(lane('Offer')).queryByRole('alert')).not.toBeInTheDocument(), LOAD_WAIT)
-    expect(within(lane('Offer')).getByText('None')).toBeInTheDocument()
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument(), LOAD_WAIT)
+    expect(stage('Offer: 0 jobs')).toBeInTheDocument()
   }, 20_000)
 
-  it('loads a lane of more than 100 cards 100 at a time', async () => {
+  it('loads a status of more than 100 jobs 100 at a time', async () => {
     const user = userEvent.setup()
     const jobs = makeJobs(101)
     const { fake } = openTracker((fake) => jobs.forEach((job, index) => track(fake, job, 'SAVED', { id: appId(1000 + index) })), jobs)
 
-    await waitFor(() => expect(cardsIn('Saved')).toHaveLength(100), LOAD_WAIT)
-    expect(within(lane('Saved')).getByText('100 of 101')).toBeInTheDocument()
-    const more = within(lane('Saved')).getByRole('button', { name: 'Show 1 more (1 left)' })
+    await waitFor(() => expect(allTitles()).toHaveLength(100), LOAD_WAIT)
+    const more = screen.getByRole('button', { name: 'Show more (1 left)' })
 
     await user.click(more)
 
-    await waitFor(() => expect(cardsIn('Saved')).toHaveLength(101), LOAD_WAIT)
-    expect(within(lane('Saved')).queryByRole('button', { name: /Show/ })).not.toBeInTheDocument()
+    await waitFor(() => expect(allTitles()).toHaveLength(101), LOAD_WAIT)
+    expect(screen.queryByRole('button', { name: /Show more/ })).not.toBeInTheDocument()
     const pages = fake.applicationRequests.filter((url) => url.searchParams.get('status') === 'SAVED').map((url) => url.searchParams.get('page'))
     expect(pages).toContain('2')
   }, 20_000)
+})
+
+describe('Manage selected', () => {
+  it('is not offered until a row is ticked, and the master checkbox ticks every row', async () => {
+    const user = userEvent.setup()
+    openTracker(fourJobs)
+    await loaded()
+    expect(screen.queryByRole('button', { name: /Manage selected/ })).not.toBeInTheDocument()
+    expect(screen.getByText('0 selected')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('checkbox', { name: 'Select all jobs' }))
+
+    expect(screen.getByText('4 selected')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Manage selected/ })).toBeInTheDocument()
+  })
+
+  it('un-ticks a row that the filter hides', async () => {
+    const user = userEvent.setup()
+    openTracker(fourJobs)
+    await loaded()
+    await user.click(screen.getByRole('checkbox', { name: 'Select Job 1' }))
+    expect(screen.getByText('1 selected')).toBeInTheDocument()
+
+    await user.click(stage('Interview: 1 job'))
+
+    expect(screen.getByText('0 selected')).toBeInTheDocument()
+  })
+
+  it('changes the status of every ticked row with one request each and one message', async () => {
+    const user = userEvent.setup()
+    const { fake } = openTracker(fourJobs)
+    await loaded()
+    await user.click(screen.getByRole('checkbox', { name: 'Select Job 1' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Job 2' }))
+
+    await openManageMenu(user)
+    await screen.findByRole('menuitem', { name: 'Status' })
+    // Down to Status, right to open it (Saved has focus), three more down is Interview.
+    await user.keyboard('{ArrowDown}{ArrowRight}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}')
+
+    await waitFor(() => expect(fake.patches).toHaveLength(2), LOAD_WAIT)
+    expect(fake.patches.map((patch) => patch.body)).toEqual([{ status: 'INTERVIEW' }, { status: 'INTERVIEW' }])
+    await waitFor(() => expect(titlesIn('Interview').sort()).toEqual(['Job 1', 'Job 2', 'Job 3']), LOAD_WAIT)
+    expect(toastSuccess).toHaveBeenCalledTimes(1)
+    expect(toastSuccess).toHaveBeenCalledWith('Moved 2 jobs to Interview')
+    // They are still in the table, so they stay ticked for the next action.
+    expect(screen.getByText('2 selected')).toBeInTheDocument()
+  })
+
+  it('asks first, then removes every ticked row', async () => {
+    const user = userEvent.setup()
+    const { fake } = openTracker(fourJobs)
+    await loaded()
+    await user.click(screen.getByRole('checkbox', { name: 'Select Job 1' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Job 4' }))
+
+    await openManageMenu(user)
+    await user.click(await screen.findByRole('menuitem', { name: 'Remove from tracker' }))
+
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText('Remove 2 jobs from your tracker?')).toBeInTheDocument()
+    expect(fake.deletes).toEqual([])
+
+    await user.click(within(dialog).getByRole('button', { name: 'Remove 2 jobs' }))
+
+    await waitFor(() => expect(fake.deletes).toHaveLength(2), LOAD_WAIT)
+    await waitFor(() => expect(allTitles().sort()).toEqual(['Job 2', 'Job 3']), LOAD_WAIT)
+    expect(toastSuccess).toHaveBeenCalledWith('Removed 2 jobs from your tracker')
+  })
+
+  it('keeps everything when the question is cancelled', async () => {
+    const user = userEvent.setup()
+    const { fake } = openTracker(fourJobs)
+    await loaded()
+    await user.click(screen.getByRole('checkbox', { name: 'Select Job 1' }))
+
+    await openManageMenu(user)
+    await user.click(await screen.findByRole('menuitem', { name: 'Remove from tracker' }))
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(fake.deletes).toEqual([])
+    expect(allTitles()).toHaveLength(4)
+    expect(screen.getByText('1 selected')).toBeInTheDocument()
+  })
 })

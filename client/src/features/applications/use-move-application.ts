@@ -22,6 +22,8 @@ export const MOVE_MUTATION_KEY = [TRACKER_MUTATION, 'move'] as const
 export interface MoveRequest {
   application: TrackedApplication
   status: ApplicationStatus
+  /** No toast of its own: a change to several rows at once (use-bulk-tracker-actions.ts) says one thing for all. */
+  quiet?: boolean
 }
 
 interface MoveContext {
@@ -60,18 +62,18 @@ export function useMoveApplication() {
       showStatusOnJob(queryClient, application, status)
       return { position, previousDetail }
     },
-    onSuccess: (record, { status }) => {
+    onSuccess: (record, { status, quiet }) => {
       // The server's copy has the real dates (the first move to Applied also stamps the applied date).
       storeRecord(queryClient, record)
       showStatusOnJob(queryClient, record, record.status)
-      toast.success(toastMoved(status))
+      if (!quiet) toast.success(toastMoved(status))
     },
-    onError: (error, { application, status }, context) => {
+    onError: (error, { application, status, quiet }, context) => {
       if (isApiError(error) && error.code === 'NOT_FOUND') {
         // Gone in another tab: there is nothing to put back.
         dropRecord(queryClient, application.id)
         queryClient.setQueriesData({ queryKey: jobKeys.all }, (data: unknown) => withApplication(data, application.jobId, null))
-        toast.error(MOVE_GONE, { description: MOVE_GONE_DESCRIPTION })
+        if (!quiet) toast.error(MOVE_GONE, { description: MOVE_GONE_DESCRIPTION })
         return
       }
       // Undo for this card alone, not a snapshot of the whole cache: another move in flight stays.
@@ -79,7 +81,7 @@ export function useMoveApplication() {
       if (context?.position) putInLane(queryClient, application.status, application, context.position.index)
       if (context?.previousDetail) queryClient.setQueryData(applicationKeys.detail(application.id), context.previousDetail)
       showStatusOnJob(queryClient, application, application.status)
-      toast.error(MOVE_FAILED, { description: describeError(error) })
+      if (!quiet) toast.error(MOVE_FAILED, { description: describeError(error) })
     },
     onSettled: () => invalidateTracker(queryClient),
   })

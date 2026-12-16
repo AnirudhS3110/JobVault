@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Outlet, useLocation } from 'react-router-dom'
+import { Outlet, useLocation, useMatches } from 'react-router-dom'
+import { isWideRoute } from '@/app/route-handle'
 import { CrashScreen } from '@/components/shared/crash-screen'
 import { ErrorBoundary } from '@/components/shared/error-boundary'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { useMediaQuery } from '@/hooks/use-media-query'
+import { cn } from '@/lib/utils'
 import { SidebarContent } from '@/layouts/sidebar-content'
 import { SkipLink } from '@/layouts/skip-link'
 import { Topbar } from '@/layouts/topbar'
@@ -18,6 +20,7 @@ const SIDEBAR_QUERY = '(min-width: 1024px)'
 export function AppShell() {
   const isWide = useMediaQuery(SIDEBAR_QUERY)
   const { pathname } = useLocation()
+  const wideRoute = isWideRoute(useMatches())
   const [drawerOpen, setDrawerOpen] = useState(false)
 
   // A drawer left open while the window grows must not come back when it shrinks again. State is adjusted
@@ -48,7 +51,7 @@ export function AppShell() {
 
   const page = (
     <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 outline-none">
-      <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+      <div className={cn('mx-auto w-full px-4 py-6 sm:px-6 lg:px-10 lg:py-10', wideRoute ? 'max-w-[96rem]' : 'max-w-6xl')}>
         {/* A page that crashes is replaced here, so the sidebar and user menu stay usable. */}
         <ErrorBoundary resetKey={pathname} fallback={(reset) => <CrashScreen variant="page" onRetry={reset} />}>
           <Outlet />

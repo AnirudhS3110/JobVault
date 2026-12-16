@@ -8,6 +8,7 @@ import { fakeJobsServer, makeJob, notFoundEnvelope, serverErrorEnvelope } from '
 import { server } from '@/test/msw-server'
 import { renderApp } from '@/test/render'
 import { appId, track } from '@/test/tracker-fixtures'
+import { titlesIn } from '@/test/tracker-table-helpers'
 import type { ApplicationStatus } from '@/types/application-status'
 
 const LOAD_WAIT = { timeout: 3000 }
@@ -51,7 +52,7 @@ describe('the record sheet', () => {
     expect(within(dialog).getByRole('link', { name: /Original posting/ })).toBeInTheDocument()
   })
 
-  it('opens when a card title is clicked, and closes back to the board', async () => {
+  it('opens when a row title is clicked, and closes back to the list', async () => {
     const user = userEvent.setup()
     const { router } = openSheet({ path: '/tracker' })
 
@@ -102,7 +103,7 @@ describe('the record sheet for a job the poster hid or removed', () => {
 })
 
 describe('editing notes and the applied date', () => {
-  it('sends only the notes when only the notes changed, and shows them on the card', async () => {
+  it('sends only the notes when only the notes changed, and keeps them in the sheet', async () => {
     const user = userEvent.setup()
     const { fake } = openSheet({ notes: 'Old' })
     const notes = await notesBox()
@@ -115,7 +116,7 @@ describe('editing notes and the applied date', () => {
     await waitFor(() => expect(fake.patches).toHaveLength(1), LOAD_WAIT)
     expect(fake.patches[0]).toEqual({ id: ID, body: { notes: 'New note' } })
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Changes saved'), LOAD_WAIT)
-    expect(within(await screen.findByRole('region', { name: 'Saved jobs', hidden: true })).getByText('New note')).toBeInTheDocument()
+    expect(await notesBox()).toHaveValue('New note')
     expect(await saveButton()).toBeDisabled()
   })
 
@@ -207,7 +208,7 @@ describe('editing notes and the applied date', () => {
 
     await waitFor(() => expect(fake.patches[0]?.body).toEqual({ status: 'APPLIED' }), LOAD_WAIT)
     await waitFor(async () => expect(await dateBox()).toHaveValue('2026-12-16'), LOAD_WAIT)
-    expect(within(await screen.findByRole('region', { name: 'Applied jobs', hidden: true })).getByRole('link', { name: 'Backend Engineer', hidden: true })).toBeInTheDocument()
+    await waitFor(() => expect(titlesIn('Applied')).toEqual(['Backend Engineer']), LOAD_WAIT)
   })
 })
 

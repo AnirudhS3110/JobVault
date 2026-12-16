@@ -1,6 +1,6 @@
 # JobVault — Known Issues, Unverified Behavior and Pending Setup
 
-Last updated: 2026-12-16 (HEAD `242b86a`, working tree clean; the backend sections are as of the 2026-12-15 backend freeze, HEAD `3f7e90e`, and the three test-only coverage-gap tests of that day are now committed as `ca33fcd`). Backend work is paused for the frontend; every item below that is not marked resolved stays open and is deferred to final integration and deployment (`docs/DECISIONS.md` L1). Items are grouped by how certain we are. "Verified" means observed running; "unverified" means reasoned about or not exercised.
+Last updated: 2026-12-16 (the frontend sections run through Stage 9a; Stage 8 is recorded in `docs/DECISIONS.md` T10 and is not repeated here; the backend sections are as of the 2026-12-15 backend freeze, HEAD `3f7e90e`, and the three test-only coverage-gap tests of that day are now committed as `ca33fcd`). Backend work is paused for the frontend; every item below that is not marked resolved stays open and is deferred to final integration and deployment (`docs/DECISIONS.md` L1). Items are grouped by how certain we are. "Verified" means observed running; "unverified" means reasoned about or not exercised.
 
 ## 1. Unverified behavior (highest priority)
 
@@ -242,7 +242,7 @@ Limitations and unverified assumptions (`docs/DECISIONS.md` section J). Items th
 ### Frontend Stage 3 (shell and design system, 2026-12-16)
 
 - **Not verified:** screen readers; browsers other than Chromium; real devices and touch; a real Google profile picture loading with `referrerPolicy="no-referrer"`; a one-frame flash of the wrong theme on first paint for a saved dark theme (the theme is applied in `main.tsx` before render, not by an inline script); contrast outside the 80 pairs checked; target sizes beyond the menu button and one nav row. No automated accessibility checker until Stage 9.
-- **Not done, left to Stage 9:** moving focus to the new page and announcing it on a route change; per-route document titles; code splitting. The JS bundle is 671 kB (Vite warns above 500 kB).
+- **Not done, left to Stage 9:** moving focus to the new page and announcing it on a route change; per-route document titles; code splitting. The JS bundle is 671 kB (Vite warns above 500 kB). **(Focus and titles were done in Stage 9a, `docs/DECISIONS.md` U1-U2; code splitting is still open, 9b.)**
 - **Single navigation item.** The sidebar lists only "Home" until Stage 5, by design (no dead links), so it looks sparse.
 - **Dev-only noise.** In development the TanStack Query devtools button and Vite's devtools button float over the bottom corners (one overlaps the user email in the sidebar footer), and opening `/dev/components` directly logs React Router's "No HydrateFallback element" warning. Neither exists in a production build.
 - **Fontsource subsets.** All Literata and Instrument Sans subsets (including cyrillic, greek and vietnamese) are copied to `dist/assets`; browsers download only those a page's characters need (not measured).
@@ -255,7 +255,7 @@ Limitations and unverified assumptions (`docs/DECISIONS.md` section J). Items th
 - **The OneDrive copy cannot run the tests or the build** for files written in the last hour ("Failed to resolve import", a different package each run; `docs/DECISIONS.md` P9). Everything was run from a copy outside OneDrive. This supports the OneDrive hypothesis in section 2.1 (still a hypothesis); moving the repository outside OneDrive is the user's call.
 - **Duplicated numbers.** Saved and Interviews appear in the panel and again as lanes (the API gives both). Accepted.
 - **The empty state has no action** — fixed in Stage 5 ("Explore jobs").
-- **No error boundary on any route.** The dashboard validates its response (P5) so it cannot crash a render; other pages that cast their data would still show React Router's default error page on a wrong shape.
+- **(Resolved in Stage 9a, `docs/DECISIONS.md` U3: a boundary around the shell's page area and one at the root.) No error boundary on any route.** The dashboard validates its response (P5) so it cannot crash a render; other pages that cast their data would still show React Router's default error page on a wrong shape.
 - **Bundle** 690 kB (Vite warns above 500 kB); code splitting is Stage 9.
 
 ### Frontend Stage 5 (Explore Jobs, 2026-12-16)
@@ -290,6 +290,20 @@ Limitations and unverified assumptions (`docs/DECISIONS.md` section J). Items th
 - **The shared form was built for editing first:** a new form starts with no visibility chosen (Stage 8 relies on this); `lib/calendar-date` duplicates Stage 6's `isRealDate` and `toDateInput` (a later cleanup could point them at one place).
 - **The OneDrive copy still cannot run the tests or the build in place** (38 of 38 files failed at the start of this stage, section 2.1).
 - **Bundle** 882 kB (Vite warns above 500 kB); code splitting is Stage 9.
+
+### Frontend Stage 9a (profile and polish, 2026-12-16)
+
+- **Not verified:** the real backend; a real Google picture loading with `referrerPolicy="no-referrer"` (the https-only and no-referrer rules are tested with an `Image` stand-in and in the browser with a stub that has no picture); screen readers, so whether the focus move on navigation is announced well is untested; browsers other than Chromium; real devices; **colour contrast of the new profile tab and panel** (the contrast script of `docs/DECISIONS.md` O2 was not re-run; they use existing tokens); a crash inside the providers above the router (neither boundary covers it).
+- **Automated accessibility checks cover structure, not contrast.** `axe-core` runs in jsdom with `color-contrast` off, and `region` off for the open user menu (Radix portals it outside the landmarks). Only the profile, dashboard, sign-in, not-found, open menu, open drawer and the two crash screens are covered; the other pages are the 9b sweep.
+- **Titles are static.** Every job page is titled "Job" (the route matches before the job loads).
+- **Focus lands on `main`, not a heading, on the job page until the job loads** (its heading depends on the data). Focus is also not moved when a page changes only its query string or hash, by design.
+- **The profile page shows data frozen at first sign-in** (section 3 "No profile refresh"); it says so and has nothing to edit.
+- **`CreatorBadge` still has its own copy of the picture rule and of `initials()`**; `UserAvatar` (profile page and user menu) has the same logic. A later cleanup could join them.
+- **The favicon is a simpler vault door than the wordmark's icon.**
+- **Crash screens were looked at only through a scratch-only build** with a `?crash` hook on the dashboard (not in the repository); in the repository no real page can be made to throw because responses are validated.
+- **The one-frame wrong-theme flash for a saved dark choice stays** (an inline script is ruled out by O2); the `color-scheme` meta helps only people on the System setting.
+- **The OneDrive copy still cannot run the tests or the build in place** (37 of 59 files failed at the start of this stage, section 2.1).
+- **Bundle** 887 kB (Vite warns above 500 kB); code splitting is 9b.
 
 ## 5. Pending configuration (needs the user)
 

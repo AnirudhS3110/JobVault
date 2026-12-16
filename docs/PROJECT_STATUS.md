@@ -374,7 +374,24 @@ Tests set non-secret placeholder values themselves in `server/src/test/setup-env
 
 ## 13. Test coverage and latest verification
 
-### Latest verification: frontend Stage 7 (My Contributions), 2026-12-16 (HEAD `0dfb3db` when run; committed afterwards, see `git log`)
+### Latest verification: frontend Stage 9a (profile and polish), 2026-12-16 (HEAD `3a81dc7` when run; committed afterwards, see `git log`)
+
+Nothing under `server/` was changed, no `.env` file was read, the backend was **not** started, and the server suite was not re-run (frozen). One package was added with the user's approval: `axe-core` 4.14.1 (dev). **Environment:** the OneDrive copy failed in place (37 of 59 test files, "Failed to resolve import"), so everything ran in a scratch copy outside OneDrive (`C:\Users\HP\jv-scratch9\client`, not committed).
+
+| Check | Result |
+|---|---|
+| `npm run typecheck`, `npm run lint` | exit 0 each, no warnings |
+| `npm run build` | exit 0; JS **887 kB** (gzip 279 kB); the "chunks larger than 500 kB" warning remains (code splitting is 9b) |
+| `npm test` | exit 0 twice in a row; **67 files, 696 tests passed** (before 9a: 59 files, 611 tests). New: `route-effects`, `route-titles`, `app-error-boundary`, `accessibility`, `error-boundary`, `crash-screen`, `user-avatar`, `profile-page`; extended: `auth-api` |
+| Mutation checks (code broken on purpose in the scratch copy) | **17 of 17 caught**; the drawer focus rule was proved instead by its two tests failing before the fix |
+| Real browser (Chromium from the server's Playwright, against `vite preview` of the scratch build and a **throwaway API stub on port 5099**, not the backend; both stopped afterwards; port 5000 was held by a process that is not ours and was left alone) | **81 of 81 scripted checks passed** (first run 80 of 81: focus after a drawer link, then fixed): no sideways scroll at 390, 820 and 1440 px in light and dark and with a very long name and email; titles; focus on first load, on a query change and on a path change; skip link and focus ring; Profile from the menu and from the phone drawer; hostile name and email as text and an http picture never requested; the crash screen at three widths (from a scratch-only build with a `?crash` hook), Try again, and leaving through the menu; the session error screen for a 500 and a malformed user; the sign-in banner landmark; head tags and favicon |
+| Screenshots **looked at** | profile at 1440 (light), 390 (dark) and a long name at 390; the hostile values; the crash screen at 820 (dark); the drawer with the menu open; the session error screen; the favicon at three sizes on light and dark. **Taken but not looked at:** the other widths and schemes of the profile page, the 1440 and 390 crash screens, the 404 and sign-in shots |
+
+Defects the checks found and that were fixed: focus returned to the menu button after Radix closed the user menu or the phone drawer, undoing the heading focus (found by a jsdom test for the menu and by the real browser for the drawer); the sign-in wordmark outside any landmark (axe); the user menu loaded any picture URL (no https check).
+
+**Not verified (Stage 9a):** the real backend; a real Google picture loading with no referrer; screen readers (whether the focus move is announced well); other browsers and real devices; colour contrast of the new profile tab and panel (the contrast script was not re-run) and anything axe cannot judge in jsdom; a crash inside the providers; the other pages' accessibility (9b).
+
+### Earlier verification: frontend Stage 7 (My Contributions), 2026-12-16 (HEAD `0dfb3db` when run; committed afterwards, see `git log`)
 
 Nothing under `server/` was changed (its job validation was read once to mirror the limits and see how field errors are named), no `.env` file was read, the backend was **not** started, the server suite was not re-run (frozen), and no package was added. **Environment:** the OneDrive copy failed in place again (38 of 38 test files, "Failed to resolve import"), so everything ran in a scratch copy outside OneDrive; the final gates ran on a fresh mirror of the repository's `client/src` after integration (it also contained the Stage 8 chat's uncommitted files).
 
@@ -579,6 +596,10 @@ Backend (frozen; see the banner at the top):
 - Duplicate-job detection, job restore, purge of soft-deleted jobs, moderation or reporting.
 - A dashboard "recent activity" feed (not in the API; do not assume it in the frontend).
 - Redis or worker metrics, an admin view of the queue.
+
+Frontend, Stage 9a: **profile and polish is built (`docs/DECISIONS.md` section U): a read-only `/profile` page from the user menu, an error boundary with two crash screens, document titles and focus on navigation done centrally, a validated session response, `axe-core` checks, the JobVault favicon and head, and real README files. Stage 9b (code splitting, the accessibility and responsive sweep of every page, motion polish) is not started. Committed after this status was written; see `git log`.**
+
+Frontend, Stage 8: **Add job is built and committed (`docs/DECISIONS.md` section T): `/jobs/new` with link extraction by polling and manual entry. Its verification record is in section T10; it is not repeated in this file.**
 
 Frontend, Stage 7: **My contributions is built (`docs/DECISIONS.md` section S): `/contributions` (index rows, search and an All/Public/Private filter in the URL), `/contributions/:id/edit` (partial saves, field errors inline, an unsaved-changes guard), a confirmation for every visibility change, a delete dialog with three choices and a preview of what trackers will see, and the creator's actions on the job page. The shared `JobForm`, `TagInput` and form kit are ready for Stage 8. Committed after this status was written; see `git log`.**
 

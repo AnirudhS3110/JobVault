@@ -1,60 +1,262 @@
 # JobVault
 
-JobVault is a community-powered organizer for job opportunities and a tracker for your applications.
+A community-powered organizer for job opportunities and a tracker for your job applications.
 
-- **Add** a job by pasting its URL (the page is read for you to review) or by typing it in.
-- **Share** it with everyone (public) or keep it to yourself (private).
-- **Explore** the public jobs, search them and save the ones you like.
-- **Track** every saved job through Saved, Applied, Assessment, Interview, Offer, Rejected and Withdrawn, with your own notes.
+Paste a job link and JobVault reads the page for you, so you can review the details, publish the job for everyone or keep it private, then follow your own application for it from Saved to Offer.
 
-Sign-in is with Google only. LinkedIn pages are never read automatically; add those jobs by hand.
+> **Status:** Version 1 is built: the backend API, the extraction worker and the React frontend. It has an automated test suite (861 server tests, 740 client tests) and a written test plan. What has **not** been verified is listed honestly in [Known limitations](#known-limitations) and in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 
-## Status
+## Contents
 
-The backend is built and **frozen**: no new backend work until final integration. The frontend is built stage by stage; see [docs/FRONTEND_ROADMAP.md](docs/FRONTEND_ROADMAP.md) for what exists today and [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) for how each part was verified.
+1. [Why I built this](#why-i-built-this)
+2. [Architecture at a glance](#architecture-at-a-glance)
+3. [Features](#features)
+4. [Technologies used](#technologies-used)
+5. [Application architecture](#application-architecture)
+6. [Setup and installation](#setup-and-installation)
+7. [Running the application](#running-the-application)
+8. [Screenshots](#screenshots)
+9. [Testing](#testing)
+10. [Known limitations](#known-limitations)
+11. [Roadmap](#roadmap)
+12. [AI development experience (Code0)](#ai-development-experience-code0)
+13. [Documentation](#documentation)
 
-What has **not** been done is as important: the app has never been run against the real Google sign-in, a real MongoDB Atlas database, or a deployed host. The backend is tested against an in-memory database and a stand-in for Google, and the frontend against mocked API responses and a throwaway stub. The full list is in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+## Why I built this
 
-## Stack
+I was applying to a lot of internships and had no good way to keep track of them. I ended up with an Excel sheet. Whenever I found an internship worth sharing, I forwarded the link to friends on WhatsApp, where it was buried in chat history within a day.
+
+I wanted two things in one place:
+
+- **An organized way to track applications**: which jobs I saved, which I applied to, and what stage each one is at.
+- **An organized way to share opportunities**: instead of pasting links into a chat, save the job once, with its details, and let others find it.
+
+The idea for sharing was a community-based app: people create communities, share job links inside them, and the community admin and moderators manage who joins. JobVault Version 1 keeps the part that is useful on its own, which is **job collection, public discovery and application tracking**. Communities are planned for Version 2 (see [Roadmap](#roadmap)).
+
+## Architecture at a glance
+
+What happens when a user pastes a job link:
+
+![JobVault architecture: the React client, the Express API, MongoDB, the Redis queue and the separate extraction worker with Playwright, headless Chrome and optional Gemini](docs/architecture-flow.png)
+
+The numbered steps are explained under [Application architecture](#application-architecture).
+
+## Features
+
+- **Sign in with Google.** No passwords are stored. Sessions use secure, HTTP-only cookies.
+- **Add a job from a link.** Paste a URL. A background worker opens the public page, extracts the title, company, location, skills and other details, and shows them to you for review. Nothing is saved until you confirm. Missing information is left empty, never guessed.
+- **Add a job by hand.** If extraction fails or the site is restricted, you can always type the job in yourself.
+- **Public or private.** Publish a job so every signed-in user can see it, or keep it visible only to you.
+- **Explore.** Browse public jobs, newest first, and search them by keyword.
+- **Bookmark and track.** Saving a job creates your own tracking record. Move it through **Saved → Applied → Assessment → Interview → Offer**, or mark it **Rejected** or **Withdrawn**. Add notes and dates. The tracker is a Kanban board.
+- **My contributions.** See, edit and delete the jobs you added.
+- **Dashboard.** Saved jobs, applications, interviews and jobs contributed, all counted from your real records.
+- **Respectful extraction.** Pages are read only if `robots.txt` allows it. Login walls and CAPTCHAs are never bypassed. LinkedIn is not read automatically (see [Known limitations](#known-limitations)).
+
+A shared job and a person's application to it are stored separately, so one user's status never appears on a job that others can see.
+
+## Technologies used
 
 | Part | Technology |
 |---|---|
-| Backend (`server/`) | Node.js, Express, TypeScript, MongoDB with Mongoose, Zod, Passport (Google OpenID Connect) |
-| Extraction (`server/`) | A separate worker process: BullMQ and Redis, Playwright (Chromium), optional Gemini |
+| Backend (`server/`) | Node.js, Express 5, TypeScript, MongoDB with Mongoose, Zod, Passport (Google OpenID Connect), `express-session` with a MongoDB session store, Helmet |
+| Extraction worker (`server/`) | A separate Node.js process: BullMQ and Redis for the queue, Playwright with headless Chromium to open pages, Cheerio for parsing, optional Gemini (`@google/genai`) for structured extraction |
 | Frontend (`client/`) | React, Vite, TypeScript, Tailwind CSS, shadcn/ui, TanStack Query, React Hook Form, Zod, Axios |
-| Tests | Vitest and Supertest (backend); Vitest, Testing Library and MSW (frontend) |
+| Testing | Vitest and Supertest (backend); Vitest, Testing Library, MSW and axe (frontend) |
+| Infrastructure | Docker (Redis for local development), Git and GitHub |
 
-## Repository
+## Application architecture
+
+**How adding a job works.** The step numbers match the diagram above.
+
+1. **Submit.** The user pastes a link on the "Add job" page. The client sends `POST /api/extractions { url }`.
+2. **Save the task.** The API validates the URL and saves an extraction task in MongoDB with the status `QUEUED`.
+3. **Enqueue.** The API puts the task id on the BullMQ queue in Redis. The API never opens web pages itself.
+4. **Answer at once.** The API replies `202 { taskId }` straight away, so the request never waits for the page.
+5. **Pick up.** A BullMQ worker, running in a separate Node process, pulls the task id from the queue.
+6. **Validate the URL again.** The worker checks DNS, `robots.txt` and that the address is public.
+7. **Open the page.** Playwright opens the page in headless Chromium, which reaches the network only through a guarded proxy that connects to the address already validated (no SSRF).
+8. **Read the page.** Playwright reads the JSON-LD, metadata and text.
+9. **Fill the gaps (optional).** Only if needed and only if a Gemini key is configured, Gemini structures the text. The output is checked with Zod, and anything missing stays empty.
+10. **Save the draft.** The worker saves the draft and the current stage in MongoDB.
+11. **Poll.** The client polls `GET /api/extractions/:id` until the task is `COMPLETED` or `FAILED`.
+12. **Review and confirm.** The user edits the draft and chooses public or private. `POST /api/extractions/:id/confirm` then creates the Job. The worker never creates or reads Jobs; the API and the worker talk only through Redis.
+
+**Design decisions**
+
+- **Feature-oriented backend.** Each feature (auth, jobs, applications, extraction, dashboard) has its own routes, controller, service, validation and model. Controllers stay thin; business rules live in services.
+- **Worker kept separate from the API.** A slow or crashing page extraction cannot block API requests.
+- **SSRF protection.** Submitted URLs are checked in layers: URL syntax, a domain denylist, DNS resolution (every address must be public), `robots.txt`, and every redirect hop.
+- **Ownership on every query.** The signed-in user always comes from the server-side session, never from the request body.
+- **Polling, not WebSockets,** in Version 1, to keep the design simple.
+
+Full detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DATABASE.md](docs/DATABASE.md), [docs/API.md](docs/API.md) and [docs/DECISIONS.md](docs/DECISIONS.md).
+
+### Repository layout
 
 ```
-client/   the React app (see client/README.md)
-server/   the API and the extraction worker
-docs/     requirements, architecture, API, database, decisions, status
+client/    React app (see client/README.md)
+server/    Express API and the extraction worker
+  src/
+    config/       environment and database setup
+    modules/      auth, jobs, applications, extraction, dashboard
+    workers/      extraction.worker.ts (separate entry point)
+docs/      requirements, architecture, API, database, decisions, tests
 docker-compose.yml   Redis for local development
 ```
 
-## Run it locally
+### API summary
 
-You need Node.js and npm (developed with Node 26 and npm 11), a MongoDB database, and a Google OAuth client. Docker is needed only for Redis, which only extraction uses.
+Every response is `{ success, data }` or `{ success: false, error }`. All routes except health and the Google sign-in routes need a signed-in session. Request and response details are in [docs/API.md](docs/API.md).
 
-1. **Backend.** In `server/`: `npm install`, copy `.env.example` to `.env` and fill it in (database address, a long random session secret, the Google client id and secret), then `npm run dev`. It listens on port 5000. The `.env` file is git-ignored; never commit it, and never put a key in `.env.example`.
-2. **Google sign-in.** In Google Cloud, create an OAuth client of type "Web application". Allow `http://localhost:5173` as an origin and `http://localhost:5000/api/auth/google/callback` as a redirect URI (it must match `GOOGLE_CALLBACK_URL` exactly).
-3. **Frontend.** In `client/`: `npm install`, then `npm run dev`. It serves on port 5173 and forwards `/api` to the backend, so the browser sees one origin.
-4. **Extraction (optional).** From the repository root, `docker compose up -d redis`; in `server/`, `npx playwright install chromium` once, then `npm run dev:worker`. Without Redis the rest of the API works and only extraction is unavailable. Adding `GEMINI_API_KEY` to `server/.env` turns on AI-assisted extraction; leave it empty to run without.
+| Method and path | Purpose |
+|---|---|
+| `GET /api/health` | Service status |
+| `GET /api/auth/google`, `GET /api/auth/google/callback` | Start and finish Google sign-in |
+| `GET /api/auth/me`, `POST /api/auth/logout` | Current user; sign out |
+| `POST /api/jobs`, `GET /api/jobs`, `GET /api/jobs/mine` | Add a job by hand; Explore public jobs; my contributions |
+| `GET /api/jobs/:id`, `PATCH /api/jobs/:id`, `DELETE /api/jobs/:id` | View, edit, delete a job (edit and delete: owner only) |
+| `POST /api/applications`, `GET /api/applications` | Bookmark a job; my tracker |
+| `GET /api/applications/:id`, `PATCH /api/applications/:id`, `DELETE /api/applications/:id` | Read, update status and notes, remove |
+| `POST /api/extractions`, `GET /api/extractions/:id` | Start extraction from a URL; poll its status |
+| `POST /api/extractions/:id/confirm` | Confirm the reviewed result and create the job |
+| `GET /api/dashboard` | The four dashboard numbers |
 
-## Checks
+## Setup and installation
+
+**You need:**
+
+- Node.js and npm (developed with Node 26 and npm 11)
+- A MongoDB database (MongoDB Atlas or a local server)
+- A Google OAuth client (for sign-in)
+- Docker, only for Redis, which only extraction uses
+- Optional: a Gemini API key for AI-assisted extraction
+
+**1. Get the code**
+
+```bash
+git clone https://github.com/AnirudhS3110/JobVault.git
+cd JobVault
+```
+
+**2. Backend.** In `server/`:
+
+```bash
+npm install
+cp .env.example .env
+```
+
+Fill in `server/.env`. Every variable is described in `server/.env.example`. The required ones are `MONGODB_URI`, `SESSION_SECRET` (a long random string, at least 32 characters), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` and `CLIENT_URL`. Extraction also uses `REDIS_URL`, and the optional `GEMINI_API_KEY`, `GEMINI_MODEL_PRIMARY` and `GEMINI_MODEL_FALLBACK`. The `.env` file is git-ignored: never commit it, and never put a real key in `.env.example`.
+
+**3. Google sign-in.** In Google Cloud, create an OAuth client of type "Web application". Allow `http://localhost:5173` as an authorized origin and `http://localhost:5000/api/auth/google/callback` as a redirect URI. It must match `GOOGLE_CALLBACK_URL` exactly.
+
+**4. Frontend.** In `client/`:
+
+```bash
+npm install
+cp .env.example .env
+```
+
+**5. Extraction (optional).** From the repository root, start Redis. Then, in `server/`, install the browser once:
+
+```bash
+docker compose up -d redis
+cd server
+npx playwright install chromium
+```
+
+Without Redis, everything except extraction still works, and manual job entry is always available.
+
+## Running the application
+
+Use three terminals.
+
+```bash
+# 1. API (port 5000), in server/
+npm run dev
+
+# 2. Frontend (port 5173), in client/
+npm run dev
+
+# 3. Extraction worker (optional), in server/
+npm run dev:worker
+```
+
+Open **http://localhost:5173** and sign in with Google. The frontend forwards `/api` to the backend, so the browser sees a single origin.
 
 | Where | Command | What it does |
 |---|---|---|
-| `server/` | `npm run typecheck`, `npm run lint`, `npm test` | Type check, lint, the default test suite |
+| `server/` | `npm run typecheck`, `npm run lint` | Type check and lint |
+| `server/` | `npm test` | Default test suite (uses an in-memory MongoDB) |
 | `server/` | `npm run test:integration` | Opt-in tests that need Docker Redis, Chromium and a Gemini key |
+| `server/` | `npm run build`, `npm start`, `npm run start:worker` | Production build; run the API; run the worker |
 | `client/` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` | Type check, lint, tests, production build |
 
-## Good to know
+## Screenshots
 
-- **Intermittent test failures.** The backend suite sometimes fails with errors that clear on a rerun and have no known cause ([docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) section 2.1).
-- **OneDrive.** With the repository inside a OneDrive-synced folder, client tests and builds have failed with "Failed to resolve import" until the project was copied elsewhere. The cause is not confirmed; keeping the repository outside OneDrive is the suggested workaround.
-- **Production.** The session cookie is `SameSite=Lax`, so a frontend and backend on different registrable domains will not share a session. This is an open decision for deployment (KNOWN_ISSUES section 3).
+Screenshots of the running application are in `docs/screenshots/`.
+
+> Not added yet: the app has to be run with real Google sign-in to capture them.
+
+## Testing
+
+| Suite | Size | Notes |
+|---|---|---|
+| Server | 861 tests in 34 files | Vitest and Supertest against the real Express app and an in-memory MongoDB, with a stand-in for Google |
+| Client | 740 tests in 70 files | Vitest, Testing Library, MSW (mocked API) and axe accessibility checks |
+| Integration (opt-in) | 24 tests in 4 files | Real Redis, real Chromium against a local fixture site, and Gemini |
+
+Typecheck, lint and both production builds pass. A written test plan covers security, extraction quality, ownership, concurrency and the frontend: [docs/TEST_PLAN.md](docs/TEST_PLAN.md). Results are recorded phase by phase, with the evidence, in [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md).
+
+Honest result from the latest run (2026-12-16): the suites are **not reliably green on a busy machine**. The server suite passed 2 of 4 runs while a browser, OneDrive and the worker were competing for memory, with timeouts and test-database start-up failures on the others; three runs on a quieter machine all passed (861 of 861). The client suite passes with `npx vitest run --maxWorkers=3` (740 of 740). No application defect was found in these runs. Details: [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md).
+
+## Known limitations
+
+Version 1 has these limits on purpose. The full list is in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+
+- **LinkedIn is not extracted automatically.** LinkedIn does not allow automated page reading, and JobVault does not bypass access restrictions. A LinkedIn URL is rejected with a clear message and the job can be added by hand. Other sites are read only if their `robots.txt` allows it.
+- **Extraction depends on the site.** Pages behind a login or CAPTCHA, or with little structured data, may produce partial results. The user always reviews them first.
+- **Polling, not real-time.** The client asks for the extraction status repeatedly. This is simple, but every poll is a request.
+- **No communities yet.** A job is either public or private. Community sharing is planned for Version 2.
+- **Not verified end to end.** Real Google sign-in, a real MongoDB Atlas database, a production deployment, and shutdown behaviour on Windows are recorded as unverified in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+- **Flaky tests on a busy machine** (see [Testing](#testing)).
+- **Cookie settings for deployment.** The session cookie is `SameSite=Lax`, so a frontend and a backend on different registrable domains will not share a session. This is an open decision for deployment.
+
+## Roadmap
+
+**Version 2**
+
+- **Communities.** Create a community, become its admin, appoint moderators, and invite people or accept join requests. Add community-only job visibility so a group of friends can share jobs privately.
+- **LinkedIn and other restricted sites.** Find an approach that respects each site's rules, for example AI-assisted extraction from content the user provides.
+- **WebSockets instead of polling.** Push the extraction result to the browser and cut the repeated status requests.
+- **Also planned:** notifications, expired-job detection, resume parsing, AI job recommendations and a browser extension.
+
+**Version 3:** employer accounts, direct employer job posting and advanced analytics.
+
+## AI development experience (Code0)
+
+The assignment asks me to use **Code0** in VS Code. I used two tools for different jobs:
+
+- **Claude Code** wrote most of the implementation, following the rules in [CLAUDE.md](CLAUDE.md), working in small steps and waiting for my approval before each major feature.
+- **Code0** acted as a **tester and verifier**. I ran it against the finished project, following [docs/TEST_PLAN.md](docs/TEST_PLAN.md), and recorded what it found in [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md). It reports failures and unverified items as they are, rather than marking them as passing.
+
+### Code0 activities
+
+**1. Preflight of the local stack**
+
+- *Task:* check that Redis, the API, the client, the worker and the environment variables were ready, without printing any secret.
+- *What Code0 did:* confirmed Redis was healthy, the API answered its health check, and the client loaded in a real headless browser with no error overlay. It confirmed that all eight required environment variables were set, by name only.
+- *Where it was honest:* it could not see the worker's terminal, so it marked that check **BLOCKED** instead of passing it. It also noted that `/api/health` does not test the database connection.
+- *Outcome:* 5 of 6 checks passed and 1 was blocked, pending the worker's start-up log lines.
+
+**2. Automated baseline and flaky-test triage**
+
+- *Task:* run type checks, lint, all tests and both builds, and match any failure to the known failure modes.
+- *What Code0 found:* type checks, lint and builds passed. The server suite passed 2 of 4 runs, and the client's own `npm test` failed while `--maxWorkers=3` passed 740 of 740. Every failure was a timeout or a start-up failure on a busy machine, and no application bug was found. It also found two timeouts that were not in my known-issues list.
+- *What I did myself:* I committed the Vite configuration fix for OneDrive ([`70cc351`](https://github.com/AnirudhS3110/JobVault/commit/70cc351)) before the client runs. I stopped the worker before the integration test, so it would not take the test's queue jobs. I closed the browsers and paused OneDrive for the quiet-machine runs. After that, three more server runs were all green.
+- *Outcome:* test reliability on a busy machine is the finding, and the new failure modes are written into the known-issues document. One integration failure was an HTTP 503 from the Gemini service, not a code defect.
+
+Further Code0 sessions (security and SSRF tests, extraction failure diagnosis, ownership and concurrency tests, real sign-in debugging) are planned in [docs/TEST_PLAN.md](docs/TEST_PLAN.md). Their results are added to [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) as each phase finishes.
 
 ## Documentation
 
@@ -67,5 +269,8 @@ You need Node.js and npm (developed with Node 26 and npm 11), a MongoDB database
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Every agreed decision and why |
 | [docs/FRONTEND_ROADMAP.md](docs/FRONTEND_ROADMAP.md) | The frontend, stage by stage |
 | [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | What is built and how it was verified |
+| [docs/TEST_PLAN.md](docs/TEST_PLAN.md) | The test plan |
+| [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) | Test results with evidence |
 | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | What is unverified, limited or still to do |
+| [client/README.md](client/README.md) | Frontend scripts, structure and conventions |
 | [CLAUDE.md](CLAUDE.md) | Working rules for the coding assistant |

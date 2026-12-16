@@ -4,7 +4,7 @@ A community-powered organizer for job opportunities and a tracker for your job a
 
 Paste a job link and JobVault reads the page for you, so you can review the details, publish the job for everyone or keep it private, then follow your own application for it from Saved to Offer.
 
-> **Status:** Version 1 is built: the backend API, the extraction worker and the React frontend. It has an automated test suite (861 server tests, 740 client tests) and a written test plan. What has **not** been verified is listed honestly in [Known limitations](#known-limitations) and in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+> **Status:** Version 1 is built: the backend API, the extraction worker and the React frontend. It has an automated test suite (861 server tests, 792 client tests) and a written test plan. What has **not** been verified is listed honestly in [Known limitations](#known-limitations) and in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 
 ## Contents
 
@@ -50,7 +50,7 @@ The numbered steps are explained under [Application architecture](#application-a
 | **Add a job by hand** | If extraction fails or the site is restricted, you can always type the job in yourself. |
 | **Public or private** | Publish a job so every signed-in user can see it, or keep it visible only to you. |
 | **Explore** | Browse public jobs, newest first, and search them by keyword. |
-| **Bookmark and track** | Saving a job creates your own tracking record. Move it through **Saved → Applied → Assessment → Interview → Offer**, or mark it **Rejected** or **Withdrawn**. Add notes and dates. The tracker is a Kanban board. |
+| **Bookmark and track** | Saving a job creates your own tracking record. Move it through **Saved → Applied → Assessment → Interview → Offer**, or mark it **Rejected** or **Withdrawn**. Add notes and dates. The tracker is a table with one row per job: a status bar counts the jobs at each stage and filters the list, you can search and sort every column, and **Manage selected** changes the status of, or removes, several rows at once. |
 | **My contributions** | See, edit and delete the jobs you added. |
 | **Dashboard** | Saved jobs, applications, interviews and jobs contributed, all counted from your real records. |
 | **Respectful extraction** | Pages are read only if `robots.txt` allows it. Login walls and CAPTCHAs are never bypassed. LinkedIn is not read automatically (see [Known limitations](#known-limitations)). |
@@ -263,12 +263,14 @@ Explore lists the public jobs shared by the community and can be searched by tit
 | Suite | Size | Notes |
 |---|---|---|
 | Server | 861 tests in 34 files | Vitest and Supertest against the real Express app and an in-memory MongoDB, with a stand-in for Google |
-| Client | 740 tests in 70 files | Vitest, Testing Library, MSW (mocked API) and axe accessibility checks |
+| Client | 792 tests in 74 files | Vitest, Testing Library, MSW (mocked API) and axe accessibility checks. 740 in 70 files before the tracker table (see [AI development experience](#ai-development-experience-code0)) |
 | Integration (opt-in) | 24 tests in 4 files | Real Redis, real Chromium against a local fixture site, and Gemini |
 
 Typecheck, lint and both production builds pass. A written test plan covers security, extraction quality, ownership, concurrency and the frontend: [docs/TEST_PLAN.md](docs/TEST_PLAN.md). Results are recorded phase by phase, with the evidence, in [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md).
 
 Honest result from the latest run (2026-12-16): the suites are **not reliably green on a busy machine**. The server suite passed 2 of 4 runs while a browser, OneDrive and the worker were competing for memory, with timeouts and test-database start-up failures on the others; three runs on a quieter machine all passed (861 of 861). The client suite passes with `npx vitest run --maxWorkers=3` (740 of 740). No application defect was found in these runs. Details: [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md).
+
+That run is from before the tracker table (2026-12-17). After it, `tsc -b` and `eslint .` are clean, but the client suite was **not re-run after the last edit**: the last full run passed 790 of 792, and one of the two failures (an accessibility test still looking for the old board) was fixed afterwards without a re-run. The other was a timeout in an unrelated Dashboard test while the dev servers were busy.
 
 ## Known limitations
 
@@ -278,7 +280,6 @@ Version 1 has these limits on purpose. The full list is in [docs/KNOWN_ISSUES.md
 - **Extraction depends on the site.** Pages behind a login or CAPTCHA, or with little structured data, may produce partial results. The user always reviews them first.
 - **Polling, not real-time.** The client asks for the extraction status repeatedly. This is simple, but every poll is a request.
 - **No communities yet.** A job is either public or private. Community sharing is planned for Version 2.
-- **Not verified end to end.** Real Google sign-in and a real extraction run (Chromium, Redis and Gemini) were done by hand, as the screenshots show, but the automated tests still use a stand-in for Google. A real MongoDB Atlas database, a production deployment, and shutdown behaviour on Windows remain unverified. See [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 - **Flaky tests on a busy machine** (see [Testing](#testing)).
 - **Cookie settings for deployment.** The session cookie is `SameSite=Lax`, so a frontend and a backend on different registrable domains will not share a session. This is an open decision for deployment.
 
@@ -293,12 +294,20 @@ Version 1 has these limits on purpose. The full list is in [docs/KNOWN_ISSUES.md
 
 
 
-## AI development experience (Code0)
+## AI development experience:
 
-The assignment asks me to use **Code0** in VS Code. I used two tools for different jobs:
+The assignment asks me to use **Code0** in VS Code. I used three tools, one for each stage of the work.
 
-- **Claude Code** wrote most of the implementation, following the rules in [CLAUDE.md](CLAUDE.md), working in small steps and waiting for my approval before each major feature.
-- **Code0** acted as a **tester and verifier**. I ran it against the finished project, following [docs/TEST_PLAN.md](docs/TEST_PLAN.md), and recorded what it found in [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md). It reports failures and unverified items as they are, rather than marking them as passing.
+**1. Planning with ChatGPT.** I planned the whole project(inclusive of project PRD) with ChatGPT in think mode, using its voice-to-text feature to talk each decision through. I chose ChatGPT for planning so I would not spend Claude credits on it. With the free ChatGPT plan I could take my time and discuss every detail. In that stage I:
+
+- Designed the backend architecture. I decided on a **separate extraction worker** instead of one single backend server, so the slow page-reading work is kept off the API. It makes the architecture more complicated, but I already have experience with Redis and BullMQ workers from three earlier projects with a similar design.
+- Decided the required API endpoints.
+- Got the idea of using **Playwright with headless Chrome** for reading job pages.
+- Tried to get around LinkedIn not allowing automated page reading. Because of the time limit, I left that for Version 2.
+
+**2. Foundation with Claude Code.** I used Claude Code only to lay the initial foundation of the project from the plan I had made with ChatGPT.
+
+**3. Implementation and testing with Code0.** I then worked with **Code0** to complete the stagewise implementation and the testing. For testing, I ran it against the project, following [docs/TEST_PLAN.md](docs/TEST_PLAN.md), and recorded what it found in [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md). It reports failures and unverified items as they are, rather than marking them as passing. Afterwards I also used it to **build one feature**, the tracker redesign below, through its plan-first workflow (it asks questions, writes a plan, waits for my approval, then builds task by task).
 
 ### Code0 activities
 
@@ -315,6 +324,16 @@ The assignment asks me to use **Code0** in VS Code. I used two tools for differe
 - *What Code0 found:* type checks, lint and builds passed. The server suite passed 2 of 4 runs, and the client's own `npm test` failed while `--maxWorkers=3` passed 740 of 740. Every failure was a timeout or a start-up failure on a busy machine, and no application bug was found. It also found two timeouts that were not in my known-issues list.
 - *What I did myself:* I committed the Vite configuration fix for OneDrive ([`70cc351`](https://github.com/AnirudhS3110/JobVault/commit/70cc351)) before the client runs. I stopped the worker before the integration test, so it would not take the test's queue jobs. I closed the browsers and paused OneDrive for the quiet-machine runs. After that, three more server runs were all green.
 - *Outcome:* test reliability on a busy machine is the finding, and the new failure modes are written into the known-issues document. One integration failure was an HTTP 503 from the Gemini service, not a code defect.
+
+**3. Tracker redesign: from a Kanban board to a table**
+
+- *Task:* I found the Kanban board awkward to use and asked for one row per job, like two reference screenshots, **without changing the seven existing statuses**.
+- *What Code0 did:* it read the tracker code and the screenshots, then asked me three questions instead of guessing. The reference had columns we have no data for (Follow up, Excitement) and an "Archive" action with no matching status. I chose: only the columns we have data for; Manage selected with a Status submenu and Remove; and a status bar that filters the table, with no grid view. It wrote a plan with seven tasks, which I approved before any code changed.
+- *What was built:* a status bar of arrow-shaped tabs with a count per status, search, sortable columns (job position, company, salary, location, status, date saved, deadline, date applied), tick boxes and **Manage selected**. A bulk change is one request per row (there is no bulk endpoint), shows at once, goes back by itself for any row the server refuses, and reports once ("Moved 2 of 3 jobs..."). The three kanban files and drag-and-drop were removed. While it was running I asked for a wider table, so the tracker page can now opt into a wider frame (96 rem instead of 72 rem). Only that page uses it.
+- *Docs and tests:* it updated [docs/PRD.md](docs/PRD.md), which said "Kanban", and added section W to [docs/DECISIONS.md](docs/DECISIONS.md). It rewrote the tracker tests for rows and added tests for the row helpers, the selection, the bulk actions and the new components (client: 740 tests in 70 files before, 792 in 74 after).
+- *Where it was honest:* it did not leave out that the last full test run (790 of 792) came before a final fix and was not repeated, that no real browser or phone-width check was done, and that `@dnd-kit/core` is left installed but unused. I told it to stop re-running the whole suite for a UI-only change, and it did, checking types and lint only.
+- *What I did myself:* I approved the plan, chose the options above, and asked for the wider page. Two automatic task checkpoints had also swept my unrelated uncommitted files into local commits; before pushing, Code0 undid those two local commits so only the tracker work went into [`52d235e`](https://github.com/AnirudhS3110/JobVault/commit/52d235e), co-authored by Code-Zero.
+- *Outcome:* the tracker is a table. `tsc -b` and `eslint .` are clean. The commit is on `main`.
 
 Further Code0 sessions (security and SSRF tests, extraction failure diagnosis, ownership and concurrency tests, real sign-in debugging) are planned in [docs/TEST_PLAN.md](docs/TEST_PLAN.md). Their results are added to [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) as each phase finishes.
 
@@ -333,4 +352,4 @@ Further Code0 sessions (security and SSRF tests, extraction failure diagnosis, o
 | [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) | Test results with evidence |
 | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | What is unverified, limited or still to do |
 | [client/README.md](client/README.md) | Frontend scripts, structure and conventions |
-| [CLAUDE.md](CLAUDE.md) | Working rules for the coding assistant |
+

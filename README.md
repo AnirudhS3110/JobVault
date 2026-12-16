@@ -18,20 +18,20 @@ Paste a job link and JobVault reads the page for you, so you can review the deta
 8. [Screenshots](#screenshots)
 9. [Testing](#testing)
 10. [Known limitations](#known-limitations)
-11. [Roadmap](#roadmap)
+11. [Future Roadmap for V2](#future-roadmap-for-v2)
 12. [AI development experience (Code0)](#ai-development-experience-code0)
 13. [Documentation](#documentation)
 
 ## Why I built this
 
-I was applying to a lot of internships and had no good way to keep track of them. I ended up with an Excel sheet. Whenever I found an internship worth sharing, I forwarded the link to friends on WhatsApp, where it was buried in chat history within a day.
+To be very honest this project is one of those projects which i planned months before, but got motivation to start just now due to the submission. About June-July this year I was applying to a lot of internships and had no good way to keep track of them. I ended up with an Excel sheet. Whenever I found an internship worth sharing with my friends, I forwarded the link to friends on WhatsApp, where it was buried in chat history within a day.
 
 I wanted two things in one place:
 
 - **An organized way to track applications**: which jobs I saved, which I applied to, and what stage each one is at.
-- **An organized way to share opportunities**: instead of pasting links into a chat, save the job once, with its details, and let others find it.
+- **An organized way to share opportunities**: instead of pasting links into a whatsapp chat, save the job once, with its details, and let others find it.
 
-The idea for sharing was a community-based app: people create communities, share job links inside them, and the community admin and moderators manage who joins. JobVault Version 1 keeps the part that is useful on its own, which is **job collection, public discovery and application tracking**. Communities are planned for Version 2 (see [Roadmap](#roadmap)).
+The idea for sharing was a community-based app: people create communities, share job links inside them, and the community admin and moderators manage who joins. JobVault Version 1 keeps the part that is useful on its own, which is **job collection, public discovery and application tracking**. Communities are planned for Version 2 (see [Future Roadmap for V2](#future-roadmap-for-v2)).
 
 ## Architecture at a glance
 
@@ -194,9 +194,67 @@ Open **http://localhost:5173** and sign in with Google. The frontend forwards `/
 
 ## Screenshots
 
-Screenshots of the running application are in `docs/screenshots/`.
+Captured from the running app on `localhost`, in the order a new user meets it. The files are in [docs/screenshots/](docs/screenshots/).
 
-> Not added yet: the app has to be run with real Google sign-in to capture them.
+### 1. Sign in
+
+Sign-in is with Google only. The login page has a single button, which opens Google's own account chooser.
+
+![The JobVault sign-in page with a Continue with Google button](docs/screenshots/01-login-page.png)
+
+![Google's account chooser, asking to continue to JobVault](docs/screenshots/02-google-account-chooser.png)
+
+### 2. Dashboard
+
+After signing in, the dashboard shows four numbers counted from the user's own records (saved, applications, interviews, jobs contributed), plus the tracker split by status. A panel explains exactly how each number is counted.
+
+![The dashboard with four summary counts and the tracker by status](docs/screenshots/03-dashboard.png)
+
+### 3. Add a job from a link
+
+The user pastes a job link and chooses **Read the posting**. If the site cannot be read, **Enter it by hand** is always available.
+
+![The Add a job page with a pasted careers link](docs/screenshots/04-add-job-paste-link.png)
+
+The extraction runs in the background worker. The page shows each stage as it happens (waiting in line, checking the address, opening the page, reading the job details, tidying up the details) and keeps the draft for 24 hours, so a reload picks up where it was.
+
+![The extraction progress page, with the task waiting in line](docs/screenshots/05-extraction-in-progress.png)
+
+### 4. Review before anything is saved
+
+The extracted details appear in an editable form. When an AI service filled in some of them, a notice says so and asks the user to check every field. Nothing is saved until the user chooses **Add job**.
+
+![The review form with title, company, links, place, kind of work, salary and duration, and the AI notice](docs/screenshots/06-review-extracted-details.png)
+
+Further down, the user edits the skills and the description, then chooses who can see the job: **Public** (everyone signed in can find it in Explore) or **Private** (only the user).
+
+![The review form with skills, description and the Public or Private choice](docs/screenshots/07-review-skills-description-visibility.png)
+
+### 5. Track applications
+
+The tracker lists every saved job with its status, dates and deadline. The bar at the top counts jobs per status and works as a filter.
+
+![The tracker table with three jobs and the status bar](docs/screenshots/08-tracker-overview.png)
+
+Choosing a status narrows the list to the jobs at that stage:
+
+![The tracker filtered to Applied](docs/screenshots/09-tracker-filter-applied.png)
+
+![The tracker filtered to Assessment](docs/screenshots/10-tracker-filter-assessment.png)
+
+Selected rows can be changed together, for example moved to another status or removed from the tracker.
+
+![The Manage selected menu with the list of statuses](docs/screenshots/11-tracker-change-status.png)
+
+A row opens a side panel with the job's status, a private notes box, the date applied and a button to remove it from the tracker. Only the user can see their notes.
+
+![The side panel for one tracked job, with notes and the date applied](docs/screenshots/12-tracker-job-details-and-notes.png)
+
+### 6. Explore public jobs
+
+Explore lists the public jobs shared by the community and can be searched by title, company, place or skill. Each job shows the user's own status for it (Saved, Applied, Assessment), a link to open it in the tracker, and a button to unsave it.
+
+![The Explore page with three public jobs and their tracking status](docs/screenshots/13-explore-jobs.png)
 
 ## Testing
 
@@ -218,20 +276,20 @@ Version 1 has these limits on purpose. The full list is in [docs/KNOWN_ISSUES.md
 - **Extraction depends on the site.** Pages behind a login or CAPTCHA, or with little structured data, may produce partial results. The user always reviews them first.
 - **Polling, not real-time.** The client asks for the extraction status repeatedly. This is simple, but every poll is a request.
 - **No communities yet.** A job is either public or private. Community sharing is planned for Version 2.
-- **Not verified end to end.** Real Google sign-in, a real MongoDB Atlas database, a production deployment, and shutdown behaviour on Windows are recorded as unverified in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+- **Not verified end to end.** Real Google sign-in and a real extraction run (Chromium, Redis and Gemini) were done by hand, as the screenshots show, but the automated tests still use a stand-in for Google. A real MongoDB Atlas database, a production deployment, and shutdown behaviour on Windows remain unverified. See [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 - **Flaky tests on a busy machine** (see [Testing](#testing)).
 - **Cookie settings for deployment.** The session cookie is `SameSite=Lax`, so a frontend and a backend on different registrable domains will not share a session. This is an open decision for deployment.
 
-## Roadmap
+## Future Roadmap for V2
 
 **Version 2**
 
 - **Communities.** Create a community, become its admin, appoint moderators, and invite people or accept join requests. Add community-only job visibility so a group of friends can share jobs privately.
 - **LinkedIn and other restricted sites.** Find an approach that respects each site's rules, for example AI-assisted extraction from content the user provides.
 - **WebSockets instead of polling.** Push the extraction result to the browser and cut the repeated status requests.
-- **Also planned:** notifications, expired-job detection, resume parsing, AI job recommendations and a browser extension.
+- **Also planned:** notifications, expired-job detection, resume parsing, **AI powered job recommendations in Explore page** and a browser extension.
 
-**Version 3:** employer accounts, direct employer job posting and advanced analytics.
+
 
 ## AI development experience (Code0)
 

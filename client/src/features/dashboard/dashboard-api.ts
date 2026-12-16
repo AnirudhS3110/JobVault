@@ -12,8 +12,8 @@ const count = z.number().int().nonnegative()
 
 /**
  * The body of `GET /api/dashboard` (docs/API.md "Dashboard"). Unlike most calls, the answer is checked at
- * run time: a body of the wrong shape would otherwise crash the page while rendering, and no route has an
- * error boundary (docs/DECISIONS.md P5). Unknown extra fields are ignored.
+ * run time: a body of the wrong shape would otherwise crash the page while rendering, and the error boundary
+ * (U3) would replace the whole page instead of showing a retry (docs/DECISIONS.md P5). Unknown extra fields are ignored.
  */
 const dashboardSchema = z.object({
   counts: z.object({

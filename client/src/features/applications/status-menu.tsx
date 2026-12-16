@@ -1,4 +1,5 @@
 import { ChevronDown, EllipsisVertical, Trash2 } from 'lucide-react'
+import { useRef } from 'react'
 import { StatusBadge } from '@/components/shared/status-badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -19,7 +20,11 @@ interface StatusMenuProps {
   /** What the record is called, for the button's accessible name. */
   name: string
   onMove: (status: ApplicationStatus) => void
-  onRemove?: () => void
+  /**
+   * Gets the menu's own button: choosing this item closes the menu and the item is gone, so whatever asks "are you
+   * sure?" next needs the button to give focus back to.
+   */
+  onRemove?: (menuButton: HTMLElement | null) => void
   disabled?: boolean
   /** `icon`: the three dots on a card. `field`: the current status as a button, for the sheet. */
   variant: 'icon' | 'field'
@@ -31,16 +36,17 @@ interface StatusMenuProps {
  */
 export function StatusMenu({ status, name, onMove, onRemove, disabled = false, variant }: StatusMenuProps) {
   const label = variant === 'icon' ? moveMenuLabel(name) : `Status: ${APPLICATION_STATUS_LABELS[status]}. Change status`
+  const triggerRef = useRef<HTMLButtonElement>(null)
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         {variant === 'icon' ? (
-          <Button variant="ghost" size="icon-sm" aria-label={label} disabled={disabled}>
+          <Button ref={triggerRef} variant="ghost" size="icon-sm" aria-label={label} disabled={disabled}>
             <EllipsisVertical aria-hidden="true" />
           </Button>
         ) : (
-          <Button variant="outline" aria-label={label} disabled={disabled} className="h-9 w-full justify-between gap-2 px-2">
+          <Button ref={triggerRef} variant="outline" aria-label={label} disabled={disabled} className="h-9 w-full justify-between gap-2 px-2">
             <StatusBadge status={status} />
             <ChevronDown aria-hidden="true" />
           </Button>
@@ -63,7 +69,7 @@ export function StatusMenu({ status, name, onMove, onRemove, disabled = false, v
         {onRemove && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onSelect={onRemove}>
+            <DropdownMenuItem variant="destructive" onSelect={() => onRemove(triggerRef.current)}>
               <Trash2 aria-hidden="true" />
               {REMOVE_ACTION}
             </DropdownMenuItem>

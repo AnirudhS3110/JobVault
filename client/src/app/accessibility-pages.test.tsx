@@ -1,0 +1,258 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, it } from 'vitest'
+import { openAddJob } from '@/test/add-job-helpers'
+import { meSignedIn } from '@/test/auth-handlers'
+import { fakeContributionsServer, makeOwnedJobs } from '@/test/contributions-handlers'
+import { expectNoAxeViolations } from '@/test/axe'
+import { failureMessages, makeDraft, makeTask, TASK_ID } from '@/test/extraction-handlers'
+import { exploreFails, fakeJobsServer, jobDetailNotFound, makeJob, makeJobs } from '@/test/jobs-handlers'
+import { server } from '@/test/msw-server'
+import { renderApp } from '@/test/render'
+import { appId, track } from '@/test/tracker-fixtures'
+
+// The other pages' automated accessibility checks (docs/DECISIONS.md V3), next to the first group in accessibility.test.tsx.
+// Structure, names, roles, ARIA and landmarks only: jsdom cannot judge colour, so contrast is checked in the browser.
+// axe walks the whole document, which takes a moment in jsdom, and a page has to load first.
+const SLOW = 30_000
+const LOAD_WAIT = { timeout: 5000 }
+const GIVE_UP_WAIT = { timeout: 8000 }
+
+const TASK_PATH = `/jobs/new?task=${TASK_ID}`
+const OWNED_ID = '000000000000000000000001'
+const THEIRS_ID = 'b'.repeat(24)
+
+beforeEach(() => {
+  server.use(meSignedIn())
+})
+
+describe('Explore', () => {
+  it('finds nothing in the list', async () => {
+    server.use(...fakeJobsServer([makeJob({ id: 'a'.repeat(24), title: 'Backend Engineer', skills: ['Node.js', 'MongoDB'] }), ...makeJobs(2)]).handlers)
+    renderApp('/explore')
+    await screen.findByRole('list', { name: 'Jobs' }, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+
+  it('finds nothing when no job matches the search', async () => {
+    server.use(...fakeJobsServer(makeJobs(2)).handlers)
+    renderApp('/explore?q=nothing-matches-this')
+    await screen.findByRole('heading', { name: /No jobs match/ }, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+
+  it('finds nothing in the empty state', async () => {
+    server.use(...fakeJobsServer([]).handlers)
+    renderApp('/explore')
+    await screen.findByRole('heading', { name: 'No public jobs yet' }, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+
+  it('finds nothing in the error state', async () => {
+    server.use(exploreFails(), ...fakeJobsServer(makeJobs(2)).handlers)
+    renderApp('/explore')
+    await screen.findByRole('alert', {}, GIVE_UP_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+})
+
+describe('Job page', () => {
+  function openJob(id: string) {
+    const fake = fakeContributionsServer(makeOwnedJobs(2), [makeJob({ id: THEIRS_ID, title: 'Theirs', visibility: 'PUBLIC' })])
+    server.use(...fake.handlers)
+    renderApp(`/jobs/${id}`)
+  }
+
+  it('finds nothing on a job the person owns (with its edit, visibility and delete actions)', async () => {
+    openJob(OWNED_ID)
+    await screen.findByRole('heading', { level: 1, name: 'Job 1' }, LOAD_WAIT)
+    await screen.findByRole('link', { name: 'Edit Job 1' }, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+
+  it('finds nothing on somebody else’s job', async () => {
+    openJob(THEIRS_ID)
+    await screen.findByRole('heading', { level: 1, name: 'Theirs' }, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+
+  it('finds nothing on a job that is not available', async () => {
+    server.use(jobDetailNotFound())
+    renderApp('/jobs/665f1c2e9b1e8a0012345678')
+    await screen.findByRole('heading', { name: "This job isn't available" }, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+})
+
+describe('Tracker', () => {
+  function openTracker(setup: (fake: ReturnType<typeof fakeJobsServer>, jobs: ReturnType<typeof makeJobs>) => void, path = '/tracker') {
+    const jobs = makeJobs(4)
+    const fake = fakeJobsServer(jobs)
+    setup(fake, jobs)
+    server.use(...fake.handlers)
+    renderApp(path)
+  }
+
+  it('finds nothing on the board', async () => {
+    openTracker((fake, [a, b, c, d]) => {
+      track(fake, a!, 'SAVED', { notes: 'Ask about the team' })
+      track(fake, b!, 'APPLIED')
+      track(fake, c!, 'INTERVIEW')
+      track(fake, d!, 'REJECTED')
+    })
+    await screen.findByRole('region', { name: 'Tracker board' }, LOAD_WAIT)
+    await screen.findByRole('region', { name: 'Interview jobs' }, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+
+  it('finds nothing on the empty tracker', async () => {
+    openTracker(() => undefined)
+    await screen.findByRole('heading', { name: 'Nothing in your tracker yet' }, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+
+  it('finds nothing in the open side sheet', async () => {
+    openTracker((fake, [a]) => track(fake, a!, 'APPLIED', { id: appId(1), notes: 'Sent CV', appliedAt: '2026-12-03T00:00:00.000Z' }), `/tracker?application=${appId(1)}`)
+    const sheet = await screen.findByRole('dialog', {}, LOAD_WAIT)
+    await within(sheet).findByLabelText('Notes', {}, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+
+  it('finds nothing when jobs have been hidden or removed by their poster', async () => {
+    openTracker((fake, [a, b, c]) => {
+      track(fake, a!, 'APPLIED', { notes: 'Call Sam on Monday' })
+      track(fake, b!, 'APPLIED')
+      track(fake, c!, 'APPLIED')
+      fake.unavailable.set(a!.id, { state: 'HIDDEN_BY_POSTER', reason: null })
+      fake.unavailable.set(b!.id, { state: 'REMOVED', reason: 'FAKE_OR_MISLEADING' })
+      fake.unavailable.set(c!.id, { state: 'REMOVED', reason: 'REMOVED_BY_CREATOR' })
+    })
+    await screen.findByText('Job posting hidden by the poster', {}, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+
+  it('finds nothing in the side sheet of a job that is not available', async () => {
+    openTracker((fake, [a]) => {
+      track(fake, a!, 'APPLIED', { id: appId(1), notes: 'Call Sam on Monday' })
+      fake.unavailable.set(a!.id, { state: 'HIDDEN_BY_POSTER', reason: null })
+    }, `/tracker?application=${appId(1)}`)
+    const sheet = await screen.findByRole('dialog', {}, LOAD_WAIT)
+    await within(sheet).findAllByText('Job posting hidden by the poster', {}, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+})
+
+describe('My contributions', () => {
+  function openContributions(path = '/contributions') {
+    const theirs = makeJob({ id: THEIRS_ID, title: 'Theirs', visibility: 'PUBLIC' })
+    server.use(...fakeContributionsServer(makeOwnedJobs(3, (index) => (index === 1 ? 'PRIVATE' : 'PUBLIC')), [theirs]).handlers)
+    renderApp(path)
+  }
+
+  it('finds nothing in the list', async () => {
+    openContributions()
+    await screen.findByRole('list', { name: 'Your jobs' }, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+
+  it('finds nothing in the open delete dialog', async () => {
+    openContributions()
+    const list = await screen.findByRole('list', { name: 'Your jobs' }, LOAD_WAIT)
+    await userEvent.click(within(list).getByRole('button', { name: /More actions for Job 1/ }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete…' }))
+    await screen.findByRole('alertdialog', { name: 'Delete “Job 1”?' })
+
+    await expectNoAxeViolations()
+  }, SLOW)
+
+  it('finds nothing in the open visibility confirmation', async () => {
+    openContributions()
+    const list = await screen.findByRole('list', { name: 'Your jobs' }, LOAD_WAIT)
+    await userEvent.click(within(list).getByRole('button', { name: 'Make private: Job 1' }))
+    await screen.findByRole('alertdialog', { name: 'Make “Job 1” private?' })
+
+    await expectNoAxeViolations()
+  }, SLOW)
+
+  it('finds nothing on the edit page', async () => {
+    openContributions(`/contributions/${OWNED_ID}/edit`)
+    await screen.findByRole('heading', { level: 1 }, LOAD_WAIT)
+    await screen.findByLabelText(/Job title/, {}, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+
+  it('finds nothing on the edit page of a job that does not exist', async () => {
+    openContributions(`/contributions/${'c'.repeat(24)}/edit`)
+    await screen.findByRole('heading', { name: "This job isn't available" }, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+
+  it('finds nothing on the edit page of a job that is not the person’s', async () => {
+    openContributions(`/contributions/${THEIRS_ID}/edit`)
+    await screen.findByRole('heading', { name: "You can't edit this job" }, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+})
+
+describe('Add job', () => {
+  it('finds nothing at the start (the link form)', async () => {
+    openAddJob('/jobs/new')
+    await screen.findByLabelText('Link to the job posting', {}, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+
+  it('finds nothing while the posting is being read', async () => {
+    const stuck = Array.from({ length: 80 }, () => ({ status: 'PROCESSING' as const, stage: 'OPENING_PAGE' }))
+    openAddJob(TASK_PATH, { script: stuck }, (fake) => fake.seed(makeTask({ status: 'PROCESSING', stage: 'OPENING_PAGE' }), 0))
+    await screen.findByRole('list', { name: 'Steps' }, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+
+  it('finds nothing when reading failed', async () => {
+    openAddJob(TASK_PATH, { script: [], outcome: { kind: 'failed', code: 'ACCESS_RESTRICTED' } }, (fake) =>
+      fake.seed(makeTask({ status: 'FAILED', stage: 'FAILED', error: { code: 'ACCESS_RESTRICTED', message: failureMessages.ACCESS_RESTRICTED ?? '' } })),
+    )
+    await screen.findByRole('heading', { name: 'The page needs a sign-in or blocks readers' }, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+
+  it('finds nothing in the review form of a draft', async () => {
+    openAddJob(TASK_PATH, {}, (fake) => fake.seed(makeTask({ status: 'COMPLETED', stage: 'COMPLETED', extractedData: makeDraft({ usedAi: true }) })))
+    await screen.findByRole('heading', { name: 'Check the details' }, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+
+  it('finds nothing in the form for entering a job by hand', async () => {
+    openAddJob('/jobs/new?mode=manual')
+    await screen.findByRole('heading', { name: 'Enter a job by hand' }, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+
+  it('finds nothing in the manual form opened because a site is restricted', async () => {
+    openAddJob('/jobs/new?mode=manual&url=https%3A%2F%2Frestricted.example%2Fjobs%2Fview%2F1')
+    await screen.findByRole('heading', { name: 'Enter a job by hand' }, LOAD_WAIT)
+
+    await expectNoAxeViolations()
+  }, SLOW)
+})

@@ -13,8 +13,8 @@ export const jobApplicationSchema = z.object({
 })
 
 /**
- * The job object of docs/API.md "Jobs". Checked at run time because a wrong shape would crash a render and no
- * route has an error boundary (docs/DECISIONS.md P5, Q8). Extra fields are ignored; URLs are only checked to be
+ * The job object of docs/API.md "Jobs". Checked at run time because a wrong shape would crash a render, and the
+ * error boundary (U3) would replace the whole page (docs/DECISIONS.md P5, Q8). Extra fields are ignored; URLs are only checked to be
  * text here and are checked again before they become links (lib/web-url.ts). `description` is absent from lists.
  */
 export const jobSchema = z.object({

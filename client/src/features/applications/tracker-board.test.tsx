@@ -35,6 +35,16 @@ describe('tracker board', () => {
     expect(lanes).toEqual([...APPLICATION_STATUSES])
   })
 
+  it('titles each lane with a level 2 heading, so the card titles (level 3) do not skip a level under the page heading', async () => {
+    openTracker((fake) => track(fake, makeJobs(1)[0]!, 'APPLIED'))
+
+    const board = await screen.findByRole('region', { name: 'Tracker board' }, LOAD_WAIT)
+    const headings = within(board).getAllByRole('heading', { level: 2 })
+    expect(headings.map((heading) => heading.textContent)).toEqual(['Saved', 'Applied', 'Assessment', 'Interview', 'Offer', 'Rejected', 'Withdrawn'])
+    // The heading belongs to its own lane.
+    expect(headings.map((heading) => heading.closest('[data-lane]')?.getAttribute('data-lane'))).toEqual([...APPLICATION_STATUSES])
+  })
+
   it('puts each record in the lane of its status, newest status change first', async () => {
     const { jobs } = openTracker((fake) => {
       const [a, b, c, d] = makeJobs(4)

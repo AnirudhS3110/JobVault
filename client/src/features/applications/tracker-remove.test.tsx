@@ -70,6 +70,22 @@ describe('removing a record', () => {
   })
 
   it.each([
+    ['Escape', async (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
+    ['the Cancel button', async (user: ReturnType<typeof userEvent.setup>) => user.click(await screen.findByRole('button', { name: 'Cancel' }))],
+  ])('puts focus back on the card menu button when the question is cancelled with %s', async (_how, cancel) => {
+    const user = userEvent.setup()
+    openTracker()
+    await cardMenu(user)
+    await screen.findByRole('alertdialog')
+
+    await cancel(user)
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    // The menu item that opened the question is gone by then, so focus has to be given back to the menu button.
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Change status of/ })).toHaveFocus())
+  })
+
+  it.each([
     ['hidden by its poster', { state: 'HIDDEN_BY_POSTER', reason: null } as const],
     ['removed by its poster', { state: 'REMOVED', reason: 'REMOVED_BY_CREATOR' } as const],
   ])('warns that a job %s cannot be saved again', async (_name, gone) => {

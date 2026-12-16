@@ -18,6 +18,17 @@ export default defineConfig(({ mode }) => {
       apply: 'serve',
     },
     plugins: [react(), tailwindcss()],
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            // React and the router are most of the first download and change least between releases. A chunk of their
+            // own keeps the rest of the entry under 500 kB and stays cached across deploys (docs/DECISIONS.md V2).
+            groups: [{ name: 'framework', test: /node_modules[\\/](?:react|react-dom|scheduler|react-router|react-router-dom)[\\/]/ }],
+          },
+        },
+      },
+    },
     resolve: {
       alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
     },

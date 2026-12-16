@@ -49,8 +49,9 @@ export const MAKE_PUBLIC = 'Make public'
 export const DELETE = 'Delete…'
 export const moreActionsLabel = (title: string) => `More actions for ${title}`
 export const editLabel = (title: string) => `Edit ${title}`
-export const makePrivateLabel = (title: string) => `Make ${title} private`
-export const makePublicLabel = (title: string) => `Make ${title} public`
+// The name of a button must contain the words written on it (WCAG 2.5.3, "Label in Name"), so the job comes after them.
+export const makePrivateLabel = (title: string) => `${MAKE_PRIVATE}: ${title}`
+export const makePublicLabel = (title: string) => `${MAKE_PUBLIC}: ${title}`
 
 // Changing who can see a job.
 export const MADE_PRIVATE = 'Made private'

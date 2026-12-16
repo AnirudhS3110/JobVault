@@ -53,7 +53,7 @@ describe('making a job private or public', () => {
     const user = userEvent.setup()
     const { fake } = open()
     const row = await rowOf('Job 1')
-    await user.click(row.getByRole('button', { name: 'Make Job 1 private' }))
+    await user.click(row.getByRole('button', { name: 'Make private: Job 1' }))
 
     const dialog = await screen.findByRole('alertdialog', { name: 'Make “Job 1” private?' })
     expect(dialog).toHaveTextContent('Job posting hidden by the poster')
@@ -70,12 +70,12 @@ describe('making a job private or public', () => {
     const user = userEvent.setup()
     const { fake } = open()
     const row = await rowOf('Job 1')
-    await user.click(row.getByRole('button', { name: 'Make Job 1 private' }))
+    await user.click(row.getByRole('button', { name: 'Make private: Job 1' }))
     await user.click(await screen.findByRole('button', { name: 'Make private' }))
 
     await saidSuccess('Made private')
     expect(fake.patches).toEqual([{ id: '000000000000000000000001', body: { visibility: 'PRIVATE' } }])
-    await waitFor(async () => expect((await rowOf('Job 1')).getByRole('button', { name: 'Make Job 1 public' })).toBeInTheDocument(), LOAD_WAIT)
+    await waitFor(async () => expect((await rowOf('Job 1')).getByRole('button', { name: 'Make public: Job 1' })).toBeInTheDocument(), LOAD_WAIT)
     expect((await rowOf('Job 1')).getByText('Private')).toBeInTheDocument()
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
@@ -84,7 +84,7 @@ describe('making a job private or public', () => {
     const user = userEvent.setup()
     const { fake } = open(makeOwnedJobs(2, () => 'PRIVATE'))
     const row = await rowOf('Job 2')
-    await user.click(row.getByRole('button', { name: 'Make Job 2 public' }))
+    await user.click(row.getByRole('button', { name: 'Make public: Job 2' }))
 
     const dialog = await screen.findByRole('alertdialog', { name: 'Make “Job 2” public?' })
     expect(dialog).toHaveTextContent('Everyone who is signed in can find it in Explore')
@@ -103,7 +103,7 @@ describe('making a job private or public', () => {
     })
     fake.hooks.beforePatch = () => gate
     const row = await rowOf('Job 1')
-    await user.click(row.getByRole('button', { name: 'Make Job 1 private' }))
+    await user.click(row.getByRole('button', { name: 'Make private: Job 1' }))
     await user.click(await screen.findByRole('button', { name: 'Make private' }))
 
     await waitFor(() => expect(fake.patches).toHaveLength(1))
@@ -120,7 +120,7 @@ describe('making a job private or public', () => {
     const { fake } = open()
     fake.refuse.add('000000000000000000000001')
     const row = await rowOf('Job 1')
-    await user.click(row.getByRole('button', { name: 'Make Job 1 private' }))
+    await user.click(row.getByRole('button', { name: 'Make private: Job 1' }))
     await user.click(await screen.findByRole('button', { name: 'Make private' }))
 
     await saidError("Couldn't change who can see this job")
@@ -135,7 +135,7 @@ describe('making a job private or public', () => {
     const { fake } = open()
     const row = await rowOf('Job 1')
     fake.store.delete('000000000000000000000001')
-    await user.click(row.getByRole('button', { name: 'Make Job 1 private' }))
+    await user.click(row.getByRole('button', { name: 'Make private: Job 1' }))
     await user.click(await screen.findByRole('button', { name: 'Make private' }))
 
     await waitFor(() => expect(toastError).toHaveBeenCalledWith('This job is no longer available'), LOAD_WAIT)
@@ -146,7 +146,7 @@ describe('making a job private or public', () => {
     const { queryClient } = open()
     const row = await rowOf('Job 1')
     seedOtherCaches(queryClient)
-    await user.click(row.getByRole('button', { name: 'Make Job 1 private' }))
+    await user.click(row.getByRole('button', { name: 'Make private: Job 1' }))
     await user.click(await screen.findByRole('button', { name: 'Make private' }))
 
     await saidSuccess('Made private')
@@ -159,7 +159,7 @@ describe('making a job private or public', () => {
     fake.refuse.add('000000000000000000000001')
     const row = await rowOf('Job 1')
     seedOtherCaches(queryClient)
-    await user.click(row.getByRole('button', { name: 'Make Job 1 private' }))
+    await user.click(row.getByRole('button', { name: 'Make private: Job 1' }))
     await user.click(await screen.findByRole('button', { name: 'Make private' }))
 
     await saidError("Couldn't change who can see this job")

@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import { matchRoutes } from 'react-router-dom'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { titleFromMatches } from '@/app/route-handle'
@@ -46,7 +46,8 @@ describe('title and focus in the real application', () => {
     renderApp('/')
 
     await screen.findByRole('heading', { level: 1, name: 'Dashboard' })
-    expect(document.title).toBe('Dashboard – JobVault')
+    // The title is set in an effect, which can run a moment after the page is on screen.
+    await waitFor(() => expect(document.title).toBe('Dashboard – JobVault'))
     expect(document.body).toHaveFocus()
   })
 
@@ -55,7 +56,7 @@ describe('title and focus in the real application', () => {
     renderApp('/')
 
     await screen.findByRole('heading', { level: 1, name: 'Sign in to JobVault' })
-    expect(document.title).toBe('Sign in – JobVault')
+    await waitFor(() => expect(document.title).toBe('Sign in – JobVault'))
   })
 
   it('retitles and focuses the new heading when the person moves to another page', async () => {
@@ -66,7 +67,7 @@ describe('title and focus in the real application', () => {
     await act(() => router.navigate('/no/such/page'))
 
     const heading = await screen.findByRole('heading', { level: 1, name: 'Page not found' })
-    expect(document.title).toBe('Page not found – JobVault')
+    await waitFor(() => expect(document.title).toBe('Page not found – JobVault'))
     expect(heading).toHaveFocus()
   })
 })

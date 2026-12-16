@@ -33,8 +33,9 @@ import { APPLICATION_STATUSES, type ApplicationStatus } from '@/types/applicatio
 interface KanbanBoardProps {
   lanes: TrackerLanes
   movingIds: ReadonlySet<string>
+  landedId: string | null
   onMove: (application: TrackedApplication, status: ApplicationStatus) => void
-  onRemove: (application: TrackedApplication) => void
+  onRemove: (application: TrackedApplication, menuButton: HTMLElement | null) => void
 }
 
 function isStatus(value: unknown): value is ApplicationStatus {
@@ -60,7 +61,7 @@ const collisionDetection: CollisionDetection = (args) => {
  * The seven lanes in pipeline order, scrolling sideways (snapping on phones so the next lane shows at the edge).
  * Dragging a card to another lane changes its status; the card's menu does the same without dragging.
  */
-export function KanbanBoard({ lanes, movingIds, onMove, onRemove }: KanbanBoardProps) {
+export function KanbanBoard({ lanes, movingIds, landedId, onMove, onRemove }: KanbanBoardProps) {
   const [active, setActive] = useState<TrackedApplication | null>(null)
   const sensors = useSensors(
     // Pointer drags start after 6px, so a plain click on the card still opens it.
@@ -120,7 +121,7 @@ export function KanbanBoard({ lanes, movingIds, onMove, onRemove }: KanbanBoardP
         className="-mx-4 flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-4 pb-4 sm:mx-0 sm:snap-none sm:px-0 focus-visible:outline-2 focus-visible:outline-ring"
       >
         {APPLICATION_STATUSES.map((status) => (
-          <KanbanLane key={status} status={status} lane={lanes[status]} movingIds={movingIds} onMove={onMove} onRemove={onRemove} />
+          <KanbanLane key={status} status={status} lane={lanes[status]} movingIds={movingIds} landedId={landedId} onMove={onMove} onRemove={onRemove} />
         ))}
       </div>
       <DragOverlay>

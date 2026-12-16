@@ -4,6 +4,8 @@ import {
   APP_CRASH_RETRY,
   APP_CRASH_TEXT,
   APP_CRASH_TITLE,
+  LOAD_FAILED_TEXT,
+  LOAD_FAILED_TITLE,
   PAGE_CRASH_HOME,
   PAGE_CRASH_RETRY,
   PAGE_CRASH_TEXT,
@@ -12,8 +14,11 @@ import {
 import { Button } from '@/components/ui/button'
 
 interface CrashScreenProps {
-  /** `page` sits inside the shell's `main`; `app` replaces everything and is the last resort. */
-  variant: 'page' | 'app'
+  /**
+   * `page` sits inside the shell's `main`; `app` replaces everything and is the last resort; `load` also sits
+   * inside `main` but is for a page whose code could not be fetched, where only a reload helps.
+   */
+  variant: 'page' | 'app' | 'load'
   onRetry: () => void
 }
 
@@ -38,6 +43,20 @@ export function CrashScreen({ variant, onRetry }: CrashScreenProps) {
           </Button>
         </div>
       </main>
+    )
+  }
+
+  if (variant === 'load') {
+    return (
+      <div className="max-w-prose pt-2">
+        <h1 ref={heading} tabIndex={-1} className="font-heading text-3xl font-semibold tracking-tight text-balance">
+          {LOAD_FAILED_TITLE}
+        </h1>
+        <p className="mt-2 text-muted-foreground">{LOAD_FAILED_TEXT}</p>
+        <Button className="mt-6" onClick={onRetry}>
+          {APP_CRASH_RETRY}
+        </Button>
+      </div>
     )
   }
 

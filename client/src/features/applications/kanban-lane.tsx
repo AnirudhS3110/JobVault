@@ -22,8 +22,10 @@ interface KanbanLaneProps {
   status: ApplicationStatus
   lane: ReturnType<typeof useTrackerLane>
   movingIds: ReadonlySet<string>
+  /** The record whose move the server has just saved, if any (it wears a short ring). */
+  landedId: string | null
   onMove: (application: TrackedApplication, status: ApplicationStatus) => void
-  onRemove: (application: TrackedApplication) => void
+  onRemove: (application: TrackedApplication, menuButton: HTMLElement | null) => void
 }
 
 /**
@@ -31,7 +33,7 @@ interface KanbanLaneProps {
  * a drop target for dragged cards. Shows its own loading, error and empty states, so one failing lane never
  * hides the other six. More than 100 cards load 100 at a time.
  */
-export function KanbanLane({ status, lane, movingIds, onMove, onRemove }: KanbanLaneProps) {
+export function KanbanLane({ status, lane, movingIds, landedId, onMove, onRemove }: KanbanLaneProps) {
   const { setNodeRef, isOver } = useDroppable({ id: status })
   const records = lane.data?.records ?? []
   const total = lane.data?.total ?? 0
@@ -44,7 +46,10 @@ export function KanbanLane({ status, lane, movingIds, onMove, onRemove }: Kanban
       className="flex w-[82vw] max-w-80 shrink-0 snap-start flex-col sm:w-72"
     >
       <div className="flex items-end justify-between gap-2">
-        <StatusBadge status={status} className="relative z-10 -mb-0.5" />
+        {/* The lane's title is a heading, so the cards' level 3 headings sit under a level 2 one. */}
+        <h2 className="relative z-10 -mb-0.5 flex">
+          <StatusBadge status={status} />
+        </h2>
         {lane.data && (
           <span className="pb-1 text-xs text-muted-foreground tabular-nums">{laneCount(records.length, total)}</span>
         )}
@@ -82,6 +87,7 @@ export function KanbanLane({ status, lane, movingIds, onMove, onRemove }: Kanban
                 key={application.id}
                 application={application}
                 moving={movingIds.has(application.id)}
+                landed={landedId === application.id}
                 onMove={onMove}
                 onRemove={onRemove}
               />

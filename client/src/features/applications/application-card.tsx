@@ -1,6 +1,7 @@
 import { useDraggable } from '@dnd-kit/core'
 import { GripVertical } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { LANE_LANDED_RINGS } from '@/components/shared/lane-styles'
 import { applicationName, unavailableNotice } from '@/features/applications/application-labels'
 import type { TrackedApplication } from '@/features/applications/application-schemas'
 import { NO_NOTES, appliedOn, dragHandleLabel, savedOn } from '@/features/applications/applications-copy'
@@ -59,8 +60,11 @@ interface ApplicationCardProps {
   application: TrackedApplication
   /** A move for this record is in flight: it cannot be dragged or moved again until the server answers. */
   moving: boolean
+  /** The server has just saved a move of this record: it wears a short ring in its lane's colour (docs/DECISIONS.md V5). */
+  landed: boolean
   onMove: (application: TrackedApplication, status: ApplicationStatus) => void
-  onRemove: (application: TrackedApplication) => void
+  /** `menuButton` is the card's own menu button, which the question that follows gives focus back to. */
+  onRemove: (application: TrackedApplication, menuButton: HTMLElement | null) => void
 }
 
 /**
@@ -68,7 +72,7 @@ interface ApplicationCardProps {
  * or keyboard; hidden on touch screens, where swiping scrolls the board); the menu changes the status without
  * dragging, which is the way for touch and for anyone who cannot drag.
  */
-export function ApplicationCard({ application, moving, onMove, onRemove }: ApplicationCardProps) {
+export function ApplicationCard({ application, moving, landed, onMove, onRemove }: ApplicationCardProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({
     id: application.id,
     disabled: moving,
@@ -79,12 +83,15 @@ export function ApplicationCard({ application, moving, onMove, onRemove }: Appli
     <li
       ref={setNodeRef}
       data-application={application.id}
+      // `index.css` draws the ring from this attribute and fades it; under reduced motion it stays as it is.
+      data-landed={landed || undefined}
       aria-busy={moving}
       className={cn(
         'relative flex items-start gap-1 rounded-md border bg-background py-2.5 pr-1.5 pl-1 transition-colors hover:border-foreground/30',
         application.availability.state !== 'AVAILABLE' && 'border-dashed',
         isDragging && 'opacity-40',
         moving && 'opacity-70',
+        landed && LANE_LANDED_RINGS[application.status],
       )}
     >
       <button
@@ -108,7 +115,7 @@ export function ApplicationCard({ application, moving, onMove, onRemove }: Appli
           name={name}
           disabled={moving}
           onMove={(status) => onMove(application, status)}
-          onRemove={() => onRemove(application)}
+          onRemove={(menuButton) => onRemove(application, menuButton)}
         />
       </div>
     </li>

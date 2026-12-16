@@ -8,14 +8,17 @@ interface EmptyStateProps {
   description?: ReactNode
   /** What the user can do about it, usually one button or link. */
   action?: ReactNode
-  /** Level of the title, so it fits under the page's own headings. */
-  headingLevel?: 2 | 3
+  /**
+   * Level of the title, so it fits under the page's own headings. `1` is for a state that takes the place of the
+   * whole page (no `PageHeader` above it), so the page still has its one level-one heading.
+   */
+  headingLevel?: 1 | 2 | 3
   className?: string
 }
 
 /** An empty list or screen: say what is missing and offer the next step. */
 export function EmptyState({ icon: Icon, title, description, action, headingLevel = 2, className }: EmptyStateProps) {
-  const Heading = headingLevel === 2 ? 'h2' : 'h3'
+  const Heading = headingLevel === 1 ? 'h1' : headingLevel === 2 ? 'h2' : 'h3'
 
   return (
     <div

@@ -27,5 +27,15 @@ export async function expectNoAxeViolations(root: Element = document.body, optio
     return `${violation.id} (${violation.impact ?? 'unknown impact'}): ${violation.help}\n${targets}`
   })
 
+  // axe's page-level rules (a level-one heading, one main landmark) are skipped when it is not run on the whole
+  // document, which jsdom cannot do usefully (no `lang`, no title). The real-browser sweep of Stage 9b found a page
+  // without an `h1` that way, so a whole page (root = body) is checked for exactly one of each here.
+  if (root === document.body) {
+    const headings = document.querySelectorAll('h1').length
+    const mains = document.querySelectorAll('main').length
+    if (headings !== 1) report.push(`page-has-heading-one: the page has ${headings} level-one headings, expected exactly 1`)
+    if (mains !== 1) report.push(`landmark-one-main: the page has ${mains} main landmarks, expected exactly 1`)
+  }
+
   expect(report, 'accessibility violations').toEqual([])
 }

@@ -14,8 +14,8 @@ const availabilitySchema = z.object({
 })
 
 /**
- * One tracker record as the server returns it. Checked at run time because a wrong shape would crash a render and
- * no route has an error boundary (docs/DECISIONS.md R8). `job` is `null` unless the state is `AVAILABLE`; the job
+ * One tracker record as the server returns it. Checked at run time because a wrong shape would crash a render, and
+ * the error boundary (U3) would replace the whole page (docs/DECISIONS.md R8). `job` is `null` unless the state is `AVAILABLE`; the job
  * inside may or may not carry the caller's own `application` summary, so it is optional here.
  */
 export const applicationSchema = z.object({

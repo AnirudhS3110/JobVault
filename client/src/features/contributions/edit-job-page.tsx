@@ -49,6 +49,7 @@ export function EditJobPage() {
         <BackLink back={back} />
         <EmptyState
           icon={SearchX}
+          headingLevel={1}
           title={NOT_AVAILABLE_TITLE}
           description={NOT_AVAILABLE_DESCRIPTION}
           action={
@@ -82,6 +83,7 @@ export function EditJobPage() {
         <BackLink back={back} />
         <EmptyState
           icon={ShieldAlert}
+          headingLevel={1}
           title={NOT_OWNER_TITLE}
           description={NOT_OWNER_DESCRIPTION}
           action={

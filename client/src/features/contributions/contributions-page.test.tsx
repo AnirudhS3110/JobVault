@@ -33,10 +33,22 @@ describe('My contributions: the list', () => {
     if (!first || !second) throw new Error('expected two rows')
     expect(first.getByText('Public')).toBeInTheDocument()
     expect(first.getByRole('link', { name: 'Edit Job 1' })).toHaveAttribute('href', expect.stringMatching(/\/contributions\/0{23}1\/edit$/))
-    expect(first.getByRole('button', { name: 'Make Job 1 private' })).toBeInTheDocument()
+    expect(first.getByRole('button', { name: 'Make private: Job 1' })).toBeInTheDocument()
     expect(first.getByRole('button', { name: 'More actions for Job 1' })).toBeInTheDocument()
     expect(second.getByText('Private')).toBeInTheDocument()
-    expect(second.getByRole('button', { name: 'Make Job 2 public' })).toBeInTheDocument()
+    expect(second.getByRole('button', { name: 'Make public: Job 2' })).toBeInTheDocument()
+  })
+
+  it('names the visibility buttons so that the name contains the words on them (WCAG 2.5.3: speaking the label must reach the button)', async () => {
+    open()
+    const [first, second] = await rows()
+    if (!first || !second) throw new Error('expected two rows')
+
+    expect(first.getByRole('button', { name: /Make private/ })).toHaveTextContent('Make private')
+    expect(second.getByRole('button', { name: /Make public/ })).toHaveTextContent('Make public')
+    // The job still follows the words, so the buttons of two rows do not share one name.
+    expect(first.getByRole('button', { name: 'Make private: Job 1' })).toBeInTheDocument()
+    expect(second.getByRole('button', { name: 'Make public: Job 2' })).toBeInTheDocument()
   })
 
   it('opens the job on its own page from the title', async () => {

@@ -50,6 +50,7 @@ export function JobDetailPage() {
         <BackLink back={back} />
         <EmptyState
           icon={SearchX}
+          headingLevel={1}
           title={NOT_AVAILABLE_TITLE}
           description={NOT_AVAILABLE_DESCRIPTION}
           action={

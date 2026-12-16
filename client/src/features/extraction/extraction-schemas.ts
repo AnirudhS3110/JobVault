@@ -34,8 +34,8 @@ export const extractedDataSchema = z.object({
 })
 
 /**
- * The task object of docs/API.md "Extraction". Checked at run time because a wrong shape would crash a render and no
- * route has an error boundary (docs/DECISIONS.md P5, Q8). `stage` and the error code stay plain text so a value this
+ * The task object of docs/API.md "Extraction". Checked at run time because a wrong shape would crash a render, and the
+ * error boundary (U3) would replace the whole page (docs/DECISIONS.md P5, Q8). `stage` and the error code stay plain text so a value this
  * client does not know yet still shows a sensible screen instead of an error.
  */
 export const extractionTaskSchema = z.object({

@@ -32,7 +32,7 @@ describe('a job page, for its creator', () => {
     open(`/jobs/${ID}`)
     expect(await screen.findByRole('heading', { level: 1, name: 'Job 1' }, LOAD_WAIT)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Edit Job 1' })).toHaveAttribute('href', `/contributions/${ID}/edit`)
-    expect(screen.getByRole('button', { name: 'Make Job 1 private' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Make private: Job 1' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'More actions for Job 1' })).toBeInTheDocument()
   })
 
@@ -47,12 +47,12 @@ describe('a job page, for its creator', () => {
   it('makes the job private and shows it at once on the page', async () => {
     const user = userEvent.setup()
     const { fake } = open(`/jobs/${ID}`)
-    await user.click(await screen.findByRole('button', { name: 'Make Job 1 private' }, LOAD_WAIT))
+    await user.click(await screen.findByRole('button', { name: 'Make private: Job 1' }, LOAD_WAIT))
     await user.click(await screen.findByRole('button', { name: 'Make private' }))
 
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Made private'), LOAD_WAIT)
     expect(fake.patches).toEqual([{ id: ID, body: { visibility: 'PRIVATE' } }])
-    expect(await screen.findByRole('button', { name: 'Make Job 1 public' }, LOAD_WAIT)).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Make public: Job 1' }, LOAD_WAIT)).toBeInTheDocument()
     expect(screen.getByText('Private')).toBeInTheDocument()
   })
 

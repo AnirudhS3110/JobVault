@@ -1,0 +1,187 @@
+import { screen } from '@testing-library/react'
+import { http } from 'msw'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { advance, openAddJob, submitLink, startClock, waitUntil } from '@/test/add-job-helpers'
+import { errorEnvelope, failureMessages, makeDraft, PAGE_URL, RESTRICTED_URL } from '@/test/extraction-handlers'
+import { server } from '@/test/msw-server'
+
+// Rendering the whole form in jsdom, with polling pauses jumped over, can take a few seconds on a busy machine.
+vi.setConfig({ testTimeout: 20_000 })
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+const CASES = [
+  { code: 'SITE_RESTRICTED', title: "This site can't be read automatically", retry: false, another: false },
+  { code: 'ACCESS_RESTRICTED', title: 'The page needs a sign-in or blocks readers', retry: false, another: false },
+  { code: 'URL_BLOCKED', title: "That address isn't a public web page", retry: false, another: true },
+  { code: 'PAGE_TIMEOUT', title: "The page didn't load", retry: true, another: false },
+  { code: 'NAVIGATION_FAILED', title: "The page didn't load", retry: true, another: false },
+  { code: 'UNSUPPORTED_CONTENT', title: "That link isn't a web page", retry: false, another: true },
+  { code: 'NOTHING_EXTRACTED', title: 'No job details found on the page', retry: false, another: true },
+  { code: 'TASK_TIMEOUT', title: "Reading the page didn't finish", retry: true, another: false },
+  { code: 'WORKER_ERROR', title: "Reading the page didn't finish", retry: true, another: false },
+  { code: 'QUEUE_UNAVAILABLE', title: "Reading the page didn't finish", retry: true, another: false },
+] as const
+
+describe('Add job: a task that fails', () => {
+  it.each(CASES)('$code: says what happened, in the server’s words, and offers the way on', async ({ code, title, retry, another }) => {
+    const user = startClock()
+    openAddJob('/jobs/new', { script: [], outcome: { kind: 'failed', code } })
+    await submitLink(user, PAGE_URL)
+
+    expect(await screen.findByRole('heading', { name: title }, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.getByText(failureMessages[code] ?? '')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enter it by hand' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' }) !== null).toBe(retry)
+    expect(screen.queryByRole('button', { name: 'Use another link' }) !== null).toBe(another)
+  })
+
+  it('opens the manual form with the link filled in', async () => {
+    const user = startClock()
+    const { router } = openAddJob('/jobs/new', { script: [], outcome: { kind: 'failed', code: 'ACCESS_RESTRICTED' } })
+    await submitLink(user, PAGE_URL)
+    // The progress screen has the same button, so wait for the failure itself before clicking.
+    await screen.findByRole('heading', { name: 'The page needs a sign-in or blocks readers' }, { timeout: 4000 })
+    await user.click(screen.getByRole('button', { name: 'Enter it by hand' }))
+
+    expect(await screen.findByRole('heading', { name: 'Enter a job by hand' }, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.getByLabelText(/Original posting/)).toHaveValue(PAGE_URL)
+    expect(router.state.location.search).toBe(`?mode=manual&url=${encodeURIComponent(PAGE_URL)}`)
+  })
+
+  it('"Try again" reads the same link again as a new task', async () => {
+    const user = startClock()
+    const { fake, router } = openAddJob('/jobs/new', { script: [], outcome: { kind: 'failed', code: 'PAGE_TIMEOUT' } })
+    await submitLink(user, PAGE_URL)
+    await user.click(await screen.findByRole('button', { name: 'Try again' }, { timeout: 4000 }))
+
+    await waitUntil(() => expect(fake.submitted).toEqual([PAGE_URL, PAGE_URL]))
+    await waitUntil(() => expect(router.state.location.search).toBe('?task=665f1c2e9b1e8a0012340002'))
+  })
+
+  it('"Use another link" returns to an empty link form', async () => {
+    const user = startClock()
+    openAddJob('/jobs/new', { script: [], outcome: { kind: 'failed', code: 'NOTHING_EXTRACTED' } })
+    await submitLink(user, PAGE_URL)
+    await user.click(await screen.findByRole('button', { name: 'Use another link' }, { timeout: 4000 }))
+    expect(await screen.findByLabelText('Link to the job posting')).toHaveValue('')
+  })
+
+  it('renders an unknown failure code with the server sentence and a way out', async () => {
+    const user = startClock()
+    openAddJob('/jobs/new', { script: [], outcome: { kind: 'failed', code: 'SOMETHING_NEW' } })
+    await submitLink(user, PAGE_URL)
+    expect(await screen.findByRole('heading', { name: 'Reading the page failed' }, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enter it by hand' })).toBeInTheDocument()
+  })
+})
+
+describe('Add job: a link that is refused at once', () => {
+  it('a restricted site creates no task and opens the manual form with the link filled in', async () => {
+    const user = startClock()
+    const { fake, router } = openAddJob()
+    await submitLink(user, RESTRICTED_URL)
+
+    expect(await screen.findByRole('heading', { name: 'Enter a job by hand' }, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.getByLabelText(/Original posting/)).toHaveValue(RESTRICTED_URL)
+    expect(screen.getByText(failureMessages.SITE_RESTRICTED ?? '')).toBeInTheDocument()
+    expect(router.state.location.search).toContain('mode=manual')
+    expect(fake.pollRequests).toHaveLength(0)
+    await advance(10_000)
+    expect(fake.pollRequests).toHaveLength(0)
+  })
+
+  it('reaching the limit (429) has its own text, offers manual entry and no "Try again"', async () => {
+    const user = startClock()
+    openAddJob()
+    server.use(http.post('*/api/extractions', () => errorEnvelope(429, 'EXTRACTION_LIMIT_REACHED', 'You have reached the extraction limit.')))
+    await submitLink(user, PAGE_URL)
+
+    const alert = await screen.findByRole('alert', undefined, { timeout: 4000 })
+    expect(alert).toHaveTextContent("You've reached the limit for reading links")
+    expect(alert).toHaveTextContent('Wait for the ones in progress to finish')
+    expect(screen.getByRole('button', { name: 'Enter it by hand' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+
+  it('an unavailable reader (503) has its own text and "Try again" works once it is back', async () => {
+    const user = startClock()
+    const { fake } = openAddJob()
+    server.use(http.post('*/api/extractions', () => errorEnvelope(503, 'EXTRACTION_UNAVAILABLE', 'Extraction is temporarily unavailable.'), { once: true }))
+    await submitLink(user, PAGE_URL)
+
+    expect(await screen.findByRole('alert', undefined, { timeout: 4000 })).toHaveTextContent("Reading links isn't available right now")
+    expect(screen.getByLabelText('Link to the job posting')).toHaveValue(PAGE_URL)
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    await screen.findByRole('list', { name: 'Steps' }, { timeout: 4000 })
+    expect(fake.submitted).toEqual([PAGE_URL])
+  })
+
+  it('an address the server will not read (400) is shown on the field and clears when edited', async () => {
+    const user = startClock()
+    openAddJob()
+    server.use(http.post('*/api/extractions', () => errorEnvelope(400, 'URL_NOT_ALLOWED', 'This address cannot be opened for extraction.')))
+    await submitLink(user, 'http://10.0.0.5/jobs/1')
+
+    expect(await screen.findByText(/We can only read public web pages/, undefined, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.getByLabelText('Link to the job posting')).toBeInvalid()
+    await user.type(screen.getByLabelText('Link to the job posting'), '2')
+    expect(screen.queryByText(/We can only read public web pages/)).not.toBeInTheDocument()
+  })
+
+  it('checks the link before asking the server', async () => {
+    const user = startClock()
+    const { fake } = openAddJob()
+    await submitLink(user, 'ftp://example.com/job')
+    expect(await screen.findByText(/Enter a web address that starts with http/)).toBeInTheDocument()
+    await user.clear(screen.getByLabelText('Link to the job posting'))
+    await user.click(screen.getByRole('button', { name: 'Read the posting' }))
+    expect(await screen.findByText('Paste the link to a job posting.')).toBeInTheDocument()
+    expect(fake.submitted).toHaveLength(0)
+  })
+
+  it('a network failure says so without showing internals', async () => {
+    const user = startClock()
+    openAddJob()
+    server.use(http.post('*/api/extractions', () => Response.error()))
+    await submitLink(user, PAGE_URL)
+    const alert = await screen.findByRole('alert', undefined, { timeout: 4000 })
+    expect(alert).toHaveTextContent("Couldn't start reading the link")
+    expect(alert).toHaveTextContent('could not be reached')
+  })
+})
+
+describe('Add job: manual entry is always one click away', () => {
+  it('from the link form, carrying the link typed so far', async () => {
+    const user = startClock()
+    openAddJob()
+    await user.type(await screen.findByLabelText('Link to the job posting'), PAGE_URL)
+    await user.click(screen.getByRole('button', { name: 'Enter it by hand' }))
+    expect(await screen.findByLabelText(/Original posting/)).toHaveValue(PAGE_URL)
+  })
+
+  it('from the progress screen, even while the reading is still going', async () => {
+    const user = startClock()
+    openAddJob()
+    await submitLink(user, PAGE_URL)
+    await screen.findByRole('list', { name: 'Steps' })
+    await user.click(screen.getByRole('button', { name: 'Enter it by hand' }))
+    expect(await screen.findByLabelText(/Original posting/)).toHaveValue(PAGE_URL)
+  })
+
+  it('a task that never leaves the queue says so after 30 seconds', async () => {
+    const user = startClock()
+    openAddJob('/jobs/new', { script: Array.from({ length: 40 }, () => ({ status: 'QUEUED' as const, stage: 'QUEUED' })), outcome: { kind: 'completed', data: makeDraft() } })
+    await submitLink(user, PAGE_URL)
+    await screen.findByRole('list', { name: 'Steps' })
+    expect(screen.queryByText(/Still waiting to start/)).not.toBeInTheDocument()
+    await advance(25_000)
+    expect(screen.queryByText(/Still waiting to start/)).not.toBeInTheDocument()
+    await advance(6_000)
+    expect(await screen.findByText(/Still waiting to start/)).toBeInTheDocument()
+  })
+})

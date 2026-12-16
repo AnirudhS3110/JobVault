@@ -6,6 +6,7 @@ import { ProtectedRoute, PublicOnlyRoute } from '@/features/auth/route-guards'
 import { DashboardPage } from '@/features/dashboard/dashboard-page'
 import { ContributionsPage } from '@/features/contributions/contributions-page'
 import { EditJobPage } from '@/features/contributions/edit-job-page'
+import { AddJobPage } from '@/features/extraction/add-job-page'
 import { ExplorePage } from '@/features/jobs/explore-page'
 import { JobDetailPage } from '@/features/jobs/job-detail-page'
 import { AppShell } from '@/layouts/app-shell'
@@ -46,6 +47,8 @@ export const routes: RouteObject[] = [
             children: [
               { index: true, element: <DashboardPage /> },
               { path: 'explore', element: <ExplorePage /> },
+              // `jobs/new` is a static segment, so it wins over `jobs/:id` (and "new" is not a job id anyway).
+              { path: 'jobs/new', element: <AddJobPage /> },
               { path: 'jobs/:id', element: <JobDetailPage /> },
               { path: 'tracker', element: <TrackerPage /> },
               { path: 'contributions', element: <ContributionsPage /> },

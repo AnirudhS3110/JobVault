@@ -1,0 +1,67 @@
+import { z } from 'zod'
+
+/** The states of a task (docs/API.md "Extraction"). */
+export const EXTRACTION_STATUSES = ['QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED'] as const
+export type ExtractionStatus = (typeof EXTRACTION_STATUSES)[number]
+
+/**
+ * The stages a running task passes through, in order. `COMPLETED` and `FAILED` are also stages on the server but
+ * are shown as the end of the task, not as a step.
+ */
+export const PROGRESS_STAGES = ['QUEUED', 'URL_VALIDATED', 'OPENING_PAGE', 'EXTRACTING_METADATA', 'NORMALIZING'] as const
+export type ProgressStage = (typeof PROGRESS_STAGES)[number]
+
+// Fields the page did not state are `null` (docs/API.md); `nullish` also tolerates a missing key.
+const optionalText = z.string().nullish()
+
+/**
+ * What the page said about the job. Every string comes from an arbitrary web page: it is rendered as plain text only
+ * (docs/KNOWN_ISSUES.md "Extracted text is untrusted").
+ */
+export const extractedDataSchema = z.object({
+  title: optionalText,
+  company: optionalText,
+  description: optionalText,
+  applicationUrl: optionalText,
+  location: optionalText,
+  employmentType: optionalText,
+  experience: optionalText,
+  salary: optionalText,
+  internshipDuration: optionalText,
+  skills: z.array(z.string()).nullish(),
+  closingDate: optionalText,
+  usedAi: z.boolean().nullish(),
+})
+
+/**
+ * The task object of docs/API.md "Extraction". Checked at run time because a wrong shape would crash a render and no
+ * route has an error boundary (docs/DECISIONS.md P5, Q8). `stage` and the error code stay plain text so a value this
+ * client does not know yet still shows a sensible screen instead of an error.
+ */
+export const extractionTaskSchema = z.object({
+  id: z.string(),
+  sourceUrl: z.string(),
+  status: z.enum(EXTRACTION_STATUSES),
+  stage: z.string(),
+  extractedData: extractedDataSchema.nullish(),
+  error: z.object({ code: z.string(), message: z.string() }).nullish(),
+  jobId: z.string().nullish(),
+  createdAt: z.string(),
+  expiresAt: z.string().nullish(),
+})
+
+export type ExtractionTask = z.infer<typeof extractionTaskSchema>
+export type ExtractedData = z.infer<typeof extractedDataSchema>
+
+/** `data` of `POST /api/extractions` and `GET /api/extractions/:id`. */
+export const extractionTaskResponseSchema = z.object({ task: extractionTaskSchema })
+
+/** True once the task will not change any more. */
+export function isFinished(task: Pick<ExtractionTask, 'status'>): boolean {
+  return task.status === 'COMPLETED' || task.status === 'FAILED'
+}
+
+/** The step a running task is on, or `null` for a stage that is not a step (or one this client does not know). */
+export function progressStageOf(stage: string): ProgressStage | null {
+  return PROGRESS_STAGES.find((name) => name === stage) ?? null
+}

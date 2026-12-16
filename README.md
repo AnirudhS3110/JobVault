@@ -1,10 +1,15 @@
-# JobVault
+# JobVault(V1)
 
 A community-powered organizer for job opportunities and a tracker for your job applications.
 
+Two things in one place:
+
+- **An organized way to track applications**: which jobs I saved, which I applied to, and what stage each one is at.
+- **An organized way to share opportunities**: instead of pasting links into a whatsapp chat, save the job once, with its details, and let others find it.
+
 Paste a job link and JobVault reads the page for you, so you can review the details, publish the job for everyone or keep it private, then follow your own application for it from Saved to Offer.
 
-> **Status:** Version 1 is built: the backend API, the extraction worker and the React frontend. It has an automated test suite (861 server tests, 792 client tests) and a written test plan. What has **not** been verified is listed honestly in [Known limitations](#known-limitations) and in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+> **Status:** Version 1 is built: the backend API, the extraction worker and the React frontend. It has an automated test suite (861 server tests, 792 client tests) and a written test plan.
 
 ## Contents
 
@@ -19,7 +24,7 @@ Paste a job link and JobVault reads the page for you, so you can review the deta
 9. [Testing](#testing)
 10. [Known limitations](#known-limitations)
 11. [Future Roadmap for V2](#future-roadmap-for-v2)
-12. [AI development experience (Code0)](#ai-development-experience-code0)
+12. [AI development experience](#ai-development-experience)
 13. [Documentation](#documentation)
 
 ## Why I built this
@@ -296,13 +301,14 @@ Version 1 has these limits on purpose. The full list is in [docs/KNOWN_ISSUES.md
 
 ## AI development experience:
 
-The assignment asks me to use **Code0** in VS Code. I used three tools, one for each stage of the work.
+I used three tools, one for each stage of the work.
 
 **1. Planning with ChatGPT.** I planned the whole project(inclusive of project PRD) with ChatGPT in think mode, using its voice-to-text feature to talk each decision through. I chose ChatGPT for planning so I would not spend Claude credits on it. With the free ChatGPT plan I could take my time and discuss every detail. In that stage I:
 
 - Designed the backend architecture. I decided on a **separate extraction worker** instead of one single backend server, so the slow page-reading work is kept off the API. It makes the architecture more complicated, but I already have experience with Redis and BullMQ workers from three earlier projects with a similar design.
+- Decided the folder structure for frontend and backend. For backend decided to go with Hybrid approach of Feature based folder structure along with layered file structure under *modules* folder. For frontend have used Feature oriented folder/file structure.
 - Decided the required API endpoints.
-- Got the idea of using **Playwright with headless Chrome** for reading job pages.
+- Got the idea of using **Playwright with headless Chrome** for web-scraping job pages.
 - Tried to get around LinkedIn not allowing automated page reading. Because of the time limit, I left that for Version 2.
 
 **2. Foundation with Claude Code.** I used Claude Code only to lay the initial foundation of the project from the plan I had made with ChatGPT.
@@ -334,6 +340,22 @@ The assignment asks me to use **Code0** in VS Code. I used three tools, one for 
 - *Where it was honest:* it did not leave out that the last full test run (790 of 792) came before a final fix and was not repeated, that no real browser or phone-width check was done, and that `@dnd-kit/core` is left installed but unused. I told it to stop re-running the whole suite for a UI-only change, and it did, checking types and lint only.
 - *What I did myself:* I approved the plan, chose the options above, and asked for the wider page. Two automatic task checkpoints had also swept my unrelated uncommitted files into local commits; before pushing, Code0 undid those two local commits so only the tracker work went into [`52d235e`](https://github.com/AnirudhS3110/JobVault/commit/52d235e), co-authored by Code-Zero.
 - *Outcome:* the tracker is a table. `tsc -b` and `eslint .` are clean. The commit is on `main`.
+
+**4. Backend built in six phases**
+
+- *Task:* build the API one phase at a time, in the order set in `CLAUDE.md`: foundation, Google authentication, jobs, bookmarks and applications, URL extraction with the background worker, and the dashboard with test hardening.
+- *What Code0 did:* each phase was one approved plan with a short checklist of one-line tasks (models and validation, services, routes, tests, docs). Every phase ended with a `feat:` commit followed by a `docs:` commit, so the code and the written record stay together.
+- *What kept it safe:* ownership and visibility checks on every record, URL validation and SSRF blocking before anything reaches Playwright, and extraction kept in a separate worker behind BullMQ and Redis.
+- *What I did myself:* I approved each phase before the next one started, and I decided the scope changes.
+- *Outcome:* the server has 861 passing tests in 34 files at the Phase 1 baseline, and the API contract in [docs/API.md](docs/API.md) was treated as frozen from then on.
+
+**5. Frontend built in nine stages**
+
+- *Task:* build the client stage by stage on top of the frozen API: foundation, authentication, application shell, dashboard, explore and job detail, bookmarks and tracker, my contributions and the shared job form, add job with link extraction, then profile and polish.
+- *What Code0 did:* each stage was one plan, one `feat:` commit and one `docs:` commit that records what was built and verified, following [docs/FRONTEND_ROADMAP.md](docs/FRONTEND_ROADMAP.md). Stage 9 was split into 9a (profile, error boundary, route titles) and 9b (code splitting, accessibility and responsive sweep). Each feature has its own folder under `client/src/features`.
+- *Where it was honest:* it recorded what each stage verified and what it did not, for example the unconfirmed real browser checks, instead of marking them passing.
+- *What I did myself:* I approved every stage, and I asked for the later tracker redesign (activity 3) after using the first version.
+- *Outcome:* the client has 740 passing tests in 70 files before the tracker redesign, and typecheck, lint and the production build pass.
 
 Further Code0 sessions (security and SSRF tests, extraction failure diagnosis, ownership and concurrency tests, real sign-in debugging) are planned in [docs/TEST_PLAN.md](docs/TEST_PLAN.md). Their results are added to [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) as each phase finishes.
 

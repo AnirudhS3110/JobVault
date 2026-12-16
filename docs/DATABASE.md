@@ -140,21 +140,21 @@ Do not implement these collections in V1.
 
 Sections 1 to 7 are the design. This section records what the code actually does, where it adds to or details the design. Models are in `server/src/modules/<feature>/*.model.ts`; every model uses `timestamps: true` for `createdAt` and `updatedAt`.
 
-### User (`users`) — implemented
+### User (`users`) 
 - Matches section 1. `googleId` and `email` are required and carry unique indexes; `email` is lowercased and trimmed, `name` is trimmed, `profilePicture` defaults to `null`.
 - If Google supplies no name, the part of the email before `@` is stored. Name, email and picture are not refreshed on later logins.
 
-### Job (`jobs`) — implemented
+### Job (`jobs`)
 - Matches section 2 plus the added `deletionReason`. Required: `title`, `company`, `sourceUrl`, `visibility`, `createdBy`. `title`, `company` and `sourceUrl` are trimmed. Defaults: `null` for `description`, `applicationUrl`, `location`, `employmentType`, `experience`, `salary`, `internshipDuration`, `closingDate`, `deletedAt` and `deletionReason`; `[]` for `skills`. The schema has no default for `visibility`; the API defaults it to `PRIVATE` on create (validation layer), and length and URL rules also live in the validation layer, not the schema.
 - `deletionReason` is `FAKE_OR_MISLEADING` or `REMOVED_BY_CREATOR`; the API sets it together with `deletedAt` and never changes it afterwards.
 - Indexes: `{ visibility, deletedAt, createdAt: -1, _id: -1 }` (Explore) and `{ createdBy, deletedAt, createdAt: -1, _id: -1 }` (My Contributions). There is no text index; keyword search is a case-insensitive substring match.
 
-### Application (`applications`) — implemented
+### Application (`applications`)
 - Matches section 3. Required: `userId`, `jobId`. `status` defaults to `SAVED`; `savedAt` and `statusUpdatedAt` default to the current time; `appliedAt` and `notes` default to `null`.
 - Indexes: **unique** `{ userId, jobId }`, and `{ userId, statusUpdatedAt: -1, _id: -1 }` for the tracker list (an addition to the design).
 - Lifecycle: created `SAVED` by bookmarking; `status` may move between any two statuses; `statusUpdatedAt` changes only when `status` changes; the first change to `APPLIED` with no `appliedAt` stamps it; `savedAt` never changes; hard-deleted when the user removes it. It is never touched when its job is made PRIVATE or soft-deleted.
 
-### ExtractionTask (`extractiontasks`) — implemented
+### ExtractionTask (`extractiontasks`)
 
 Model file: `server/src/modules/extraction/extraction.model.ts` (verified field by field on 2026-12-15). Matches section 4 plus the additions below. Written by the API (create, confirm link) and by the extraction worker (lifecycle fields only, see `docs/ARCHITECTURE.md` §8).
 
@@ -174,7 +174,7 @@ Model file: `server/src/modules/extraction/extraction.model.ts` (verified field 
 
 Indexes: TTL `{ expiresAt: 1 }` with `expireAfterSeconds: 0` (MongoDB removes expired tasks asynchronously, so **the application enforces expiry on every read, on confirm, on the worker's claim, and in the limits**; the index only cleans up), and `{ userId: 1, createdAt: -1 }` (the active-task limit, the daily cap, the same-URL check). Built by `ExtractionTask.init()` in `server.ts` and in the worker entry. There is no delete endpoint (deleting would let a user reset the 20-per-24-hours cap).
 
-### Dashboard — no collection
+### Dashboard 
 
 The dashboard stores nothing. `GET /api/dashboard` counts the caller's `applications` grouped by `status`, and the caller's non-deleted `jobs` (`createdBy` with `deletedAt: null`), on every request, using the existing indexes (both start with the user's id). Definitions: `docs/API.md` "Dashboard", `docs/DECISIONS.md` K1-K2.
 

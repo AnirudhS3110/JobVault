@@ -193,3 +193,24 @@ Not verified:
 - Outcome: 2.17 PASS, 2.16 PASS except the terminal logs (BLOCKED).
 ```
 
+
+---
+
+## Phase 3 — SKIPPED (redirected by the user)
+
+Tests 3.1–3.10 (extraction quality) were **not run**, on the user's instruction. The user redirected the phase to the "Security gaps and limitations" list and chose rate limiting, CSRF protection and the deployment cookie decision (one parent domain). Backend freeze lifted for those only; see `docs/DECISIONS.md` section X.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Server typecheck (`tsc --noEmit`) | PASS | exit 0, no output |
+| Server lint (`eslint .`) | PASS | exit 0, no output |
+| Server build (`tsc -p tsconfig.build.json`) | PASS | exit 0, no output |
+| Server test suite | NOT RUN | user asked for no tests to save tokens |
+| New tests for the CSRF guard, rate limiter, deployment check | NOT WRITTEN | same instruction |
+
+Changed: `server/src/app.ts`, `server/src/server.ts`, new `middlewares/csrf.middleware.ts`, `middlewares/rate-limit.middleware.ts`, `config/deployment-check.ts`, `server/package.json` (+ lockfile, `express-rate-limit` 8.7.6), `server/.env.example`, `README.md`, `docs/API.md`, `docs/DECISIONS.md`. `docs/KNOWN_ISSUES.md` is deleted in the working tree, so it was not updated.
+
+### Code0 usage log — Phase 3
+- **Task:** add rate limiting and a CSRF guard; settle the cookie decision for deployment.
+- **Found:** the code compiles, lints and builds. Nothing about runtime behaviour has been exercised.
+- **Verify yourself:** (1) sign in and use the app at `http://localhost:5173`, because writes from any other origin now get 403; (2) send 31 requests to `/api/auth/me` within 15 minutes and expect 429; (3) run `npm --prefix server test` once to confirm the existing suite still passes.

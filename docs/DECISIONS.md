@@ -985,3 +985,22 @@ Source: **User**. They found the kanban board awkward to use and asked for one r
 - **New:** `features/applications/{tracker-rows, tracker-stage-bar, tracker-toolbar, tracker-table, use-tracker-selection, use-bulk-tracker-actions}`, `components/ui/checkbox.tsx`, `test/tracker-table-helpers.ts`, and tests for the rows, the selection, the bulk actions and the three components.
 - **Changed:** `tracker-page`, `applications-copy` (drag and lane wording removed, table and bulk wording added), `use-move-application` (optional `quiet`), `use-remove-application` (`removeRecord` shared with the bulk removal), `app-shell`, `route-handle`, `routes`, `index.css`, and the tracker tests (`tracker-board` rewritten; `tracker-moves`, `tracker-landed`, `tracker-sheet`, `accessibility-pages` moved from lanes and cards to rows). **Deleted:** `kanban-board`, `kanban-lane`, `application-card`.
 - **Checked:** `tsc -b` and `eslint .` clean. The last full test run (790 of 792 passing) was made before the final test rename and was not repeated: one failure was the old "Tracker board" region lookup in `accessibility-pages` (since fixed), the other a timeout in an unrelated Dashboard title test under load. **Not run:** a real browser, screen readers, or a phone-width check of the new table; the new look has only been seen in the user's own screenshot.
+
+---
+
+## X. Rate limiting, CSRF guard and the deployment cookie (2026-12-17)
+
+### X1. The backend freeze (L1) is lifted for these three items only
+Chosen by the user from the "Security gaps and limitations" list. Everything else in the backend stays frozen.
+
+### X2. Rate limiting (`express-rate-limit` v8, in-memory)
+Three tiers, per 15 minutes: `/api/auth` 30 per IP; all of `/api` except health 1500 per user (per IP when signed out); POST/PATCH/DELETE 300 per user. Over the limit gives `429 RATE_LIMITED` in the standard error envelope with `RateLimit-*` headers. The numbers are judgement calls in one place (`middlewares/rate-limit.middleware.ts`), sized so extraction polling and bulk tracker moves stay under them. The store is per process and resets on restart, which is fine for the single-instance V1 deployment; running several API instances needs a shared store. Limiting is off under `NODE_ENV=test` unless `createApp({ rateLimit })` is given. This reverses the removal noted in B5. The per-user extraction caps are unchanged.
+
+### X3. CSRF guard (`middlewares/csrf.middleware.ts`)
+POST/PATCH/DELETE under `/api` are rejected with `403 ORIGIN_NOT_ALLOWED` when the `Origin` header is not `CLIENT_URL`'s origin, or, with no `Origin`, when `Sec-Fetch-Site` is `cross-site` or `same-site`. Requests with neither header are not from a browser and pass. No token and no frontend change. Needed because on one parent domain sibling subdomains are same-site, so `SameSite=Lax` alone no longer isolates the API. Development must use the `CLIENT_URL` address (`http://localhost:5173`).
+
+### X4. Cookie for deployment: one parent domain
+The frontend and API are hosted on one parent domain over https (`app.example.com`, `api.example.com`). The cookie stays `SameSite=Lax` (Strict would drop it on the Google sign-in return navigation), so D4 stands and its cross-site caveat is closed by hosting, not code. In production the API logs a start-up warning if `CLIENT_URL` and `GOOGLE_CALLBACK_URL` look cross-site or are not https (`config/deployment-check.ts`; a heuristic, not a public-suffix check).
+
+### X5. Checked
+`tsc --noEmit`, `eslint .` and `tsc -p tsconfig.build.json` are clean. **Not done, by the user's decision:** no new tests were written for these changes and the test suite was not run after them, so existing tests and the new behaviour have not been exercised.

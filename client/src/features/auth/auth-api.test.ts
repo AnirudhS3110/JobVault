@@ -12,6 +12,23 @@ describe('fetchCurrentUser', () => {
     await expect(fetchCurrentUser()).resolves.toEqual(testUser)
   })
 
+  it('ignores fields it does not know', async () => {
+    server.use(meSignedIn({ ...testUser, googleId: 'never exposed' } as typeof testUser))
+
+    await expect(fetchCurrentUser()).resolves.toEqual(testUser)
+  })
+
+  it.each([
+    ['no user', {}],
+    ['a user without an email', { user: { id: '1', name: 'Jane', profilePicture: null, createdAt: '2026-12-15T10:00:00.000Z' } }],
+    ['a name that is not text', { user: { ...testUser, name: 42 } }],
+    ['a picture that is not text or null', { user: { ...testUser, profilePicture: 5 } }],
+  ])('rejects an answer with %s as INVALID_RESPONSE, not as signed out', async (_label, data) => {
+    server.use(http.get('*/api/auth/me', () => HttpResponse.json({ success: true, data })))
+
+    await expect(fetchCurrentUser()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+  })
+
   it('returns null for 401 UNAUTHORIZED: signed out is a value, not an error', async () => {
     server.use(meSignedOut())
 

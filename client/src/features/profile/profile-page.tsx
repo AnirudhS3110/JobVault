@@ -1,0 +1,40 @@
+import { PageHeader } from '@/components/shared/page-header'
+import { UserAvatar } from '@/components/shared/user-avatar'
+import { useAuthenticatedUser } from '@/features/auth/use-auth'
+import { MEMBER_SINCE, PROFILE_DESCRIPTION, PROFILE_TITLE, SOURCE_NOTE } from '@/features/profile/profile-copy'
+import { formatDate } from '@/lib/format-date'
+
+/**
+ * The signed-in person's account, read-only: the API has nothing to edit (docs/API.md "Authentication"). The data is
+ * the session query that the whole app already holds, so there is no second request and no loading state of its
+ * own: the route guard shows the session splash or error screen before this page mounts. Every string is text.
+ */
+export function ProfilePage() {
+  const user = useAuthenticatedUser()
+  const memberSince = formatDate(user.createdAt)
+
+  return (
+    <>
+      <PageHeader title={PROFILE_TITLE} description={PROFILE_DESCRIPTION} />
+      <section aria-labelledby="profile-name" className="max-w-xl">
+        {memberSince && (
+          <p className="w-fit rounded-t-md rounded-b-[2px] border-b-2 border-primary bg-secondary px-3 py-1 text-xs font-medium text-secondary-foreground">
+            {MEMBER_SINCE} {memberSince}
+          </p>
+        )}
+        <div className="rounded-lg rounded-tl-none border border-t-2 border-t-primary bg-card p-6 text-card-foreground">
+          <div className="flex items-center gap-5">
+            <UserAvatar name={user.name} picture={user.profilePicture} size="large" />
+            <div className="min-w-0">
+              <h2 id="profile-name" className="text-xl font-semibold wrap-anywhere">
+                {user.name}
+              </h2>
+              <p className="mt-0.5 text-muted-foreground wrap-anywhere">{user.email}</p>
+            </div>
+          </div>
+          <p className="mt-6 max-w-prose border-t pt-4 text-sm text-muted-foreground">{SOURCE_NOTE}</p>
+        </div>
+      </section>
+    </>
+  )
+}

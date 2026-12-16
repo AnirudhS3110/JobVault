@@ -203,6 +203,10 @@
   html {
     @apply font-sans;
   }
+  /* A page heading that receives focus when the route changes is not a control: no ring around it. */
+  h1[tabindex='-1']:focus {
+    outline: none;
+  }
 }
 
 /* No decorative motion for people who ask for less; Radix open/close transitions are shortened too. */

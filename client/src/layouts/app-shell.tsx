@@ -1,5 +1,7 @@
-import { useState } from 'react'
-import { Outlet } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Outlet, useLocation } from 'react-router-dom'
+import { CrashScreen } from '@/components/shared/crash-screen'
+import { ErrorBoundary } from '@/components/shared/error-boundary'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { SidebarContent } from '@/layouts/sidebar-content'
@@ -15,6 +17,7 @@ const SIDEBAR_QUERY = '(min-width: 1024px)'
  */
 export function AppShell() {
   const isWide = useMediaQuery(SIDEBAR_QUERY)
+  const { pathname } = useLocation()
   const [drawerOpen, setDrawerOpen] = useState(false)
 
   // A drawer left open while the window grows must not come back when it shrinks again. State is adjusted
@@ -25,10 +28,31 @@ export function AppShell() {
     if (isWide) setDrawerOpen(false)
   }
 
+  // Any move to another page closes the drawer, not only a tap on a navigation row: the user menu inside it
+  // links to the profile page too.
+  const [lastPath, setLastPath] = useState(pathname)
+  if (lastPath !== pathname) {
+    setLastPath(pathname)
+    setDrawerOpen(false)
+  }
+
+  // Radix returns focus to the menu button when the drawer closes. After a move to another page that would pull
+  // focus off the new page's heading (use-focus-on-navigation), so it is skipped when the path has changed.
+  // The handler is read when the drawer's content has already unmounted, so it would see the props of its last
+  // render; the ref always holds the current values.
+  const [openedAt, setOpenedAt] = useState(pathname)
+  const current = useRef({ pathname, openedAt })
+  useEffect(() => {
+    current.current = { pathname, openedAt }
+  })
+
   const page = (
     <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 outline-none">
       <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
-        <Outlet />
+        {/* A page that crashes is replaced here, so the sidebar and user menu stay usable. */}
+        <ErrorBoundary resetKey={pathname} fallback={(reset) => <CrashScreen variant="page" onRetry={reset} />}>
+          <Outlet />
+        </ErrorBoundary>
       </div>
     </main>
   )
@@ -46,10 +70,22 @@ export function AppShell() {
   }
 
   return (
-    <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
+    <Sheet
+      open={drawerOpen}
+      onOpenChange={(open) => {
+        if (open) setOpenedAt(pathname)
+        setDrawerOpen(open)
+      }}
+    >
       <SkipLink />
       <Topbar />
-      <SheetContent side="left" className="w-72 max-w-[85vw] p-0">
+      <SheetContent
+        side="left"
+        className="w-72 max-w-[85vw] p-0"
+        onCloseAutoFocus={(event) => {
+          if (current.current.pathname !== current.current.openedAt) event.preventDefault()
+        }}
+      >
         <SheetTitle className="sr-only font-sans">Navigation</SheetTitle>
         <SheetDescription className="sr-only">Pages and your account</SheetDescription>
         <SidebarContent onNavigate={() => setDrawerOpen(false)} />

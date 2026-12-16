@@ -1,6 +1,8 @@
-import { ChevronsUpDown, LogOut } from 'lucide-react'
+import { ChevronsUpDown, LogOut, UserRound } from 'lucide-react'
+import { useRef } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { useTheme } from '@/app/use-theme'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { UserAvatar } from '@/components/shared/user-avatar'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,36 +17,48 @@ import { useAuthenticatedUser } from '@/features/auth/use-auth'
 import { useLogout } from '@/features/auth/use-logout'
 import { isTheme } from '@/lib/theme'
 
-function initials(name: string): string {
-  const letters = name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => Array.from(word)[0] ?? '')
-  return letters.join('').toUpperCase() || '?'
-}
-
-/** The signed-in user at the foot of the sidebar: theme choice and Sign out. */
+/** The signed-in user at the foot of the sidebar: the profile page, the theme choice and Sign out. */
 export function UserMenu() {
   const user = useAuthenticatedUser()
   const { theme, setTheme } = useTheme()
   const logout = useLogout()
+  const { pathname } = useLocation()
+  // Radix gives focus back to the menu button when the menu closes. After choosing Profile that would take focus
+  // off the page heading that navigation has just focused (use-focus-on-navigation), so it is skipped that once.
+  const leavingForProfile = useRef(false)
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className="flex w-full items-center gap-3 rounded-lg p-2 text-left outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring data-[state=open]:bg-sidebar-accent">
-        <Avatar aria-hidden="true">
-          {/* Google's image host can refuse requests that carry a referrer, so none is sent. */}
-          {user.profilePicture && <AvatarImage src={user.profilePicture} alt="" referrerPolicy="no-referrer" />}
-          <AvatarFallback>{initials(user.name)}</AvatarFallback>
-        </Avatar>
+        <UserAvatar name={user.name} picture={user.profilePicture} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">{user.name}</span>
           <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
         </span>
         <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-56">
+      <DropdownMenuContent
+        side="top"
+        align="start"
+        className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
+        onCloseAutoFocus={(event) => {
+          if (leavingForProfile.current) event.preventDefault()
+          leavingForProfile.current = false
+        }}
+      >
+        <DropdownMenuItem asChild>
+          <Link
+            to="/profile"
+            onClick={() => {
+              // Choosing the page you are already on changes nothing, so focus goes back to the button as usual.
+              leavingForProfile.current = pathname !== '/profile'
+            }}
+          >
+            <UserRound aria-hidden="true" />
+            Profile
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuLabel>Theme</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={theme}

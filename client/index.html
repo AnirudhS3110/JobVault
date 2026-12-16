@@ -5,9 +5,16 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>JobVault</title>
+    <meta name="description" content="JobVault: save job opportunities, share them with the community and track your applications." />
+    <!-- Lets the browser paint its own background and form controls to match the system theme before the app's CSS and
+         script run. The app applies the person's saved choice itself; there is no inline script on purpose. -->
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f2f5f3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f1b1c" media="(prefers-color-scheme: dark)" />
   </head>
   <body>
     <div id="root"></div>
+    <noscript>JobVault needs JavaScript to run. Please turn it on in your browser.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

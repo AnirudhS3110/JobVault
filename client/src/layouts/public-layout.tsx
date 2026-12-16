@@ -8,7 +8,10 @@ export function PublicLayout() {
     <>
       <SkipLink />
       <div className="mx-auto flex min-h-svh w-full max-w-md flex-col gap-10 px-4 py-10 sm:py-16">
-        <Wordmark className="text-2xl" />
+        {/* A banner landmark: the product name must not sit outside every landmark (found by the axe check). */}
+        <header>
+          <Wordmark className="text-2xl" />
+        </header>
         <main id="main-content" tabIndex={-1} className="outline-none">
           <Outlet />
         </main>

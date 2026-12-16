@@ -1,75 +1,44 @@
-# React + TypeScript + Vite
+# JobVault client
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The React app. The project overview, how to run everything and the documentation map are in the [root README](../README.md); this file covers only `client/`.
 
-Currently, two official plugins are available:
+## Scripts
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+| Command | What it does |
+|---|---|
+| `npm run dev` | Dev server on port 5173 (the port is fixed: the backend redirects there after sign-in) |
+| `npm run build` | Type check, then the production build into `dist/` |
+| `npm run typecheck` | `tsc -b` |
+| `npm run lint` | ESLint (type-aware, no `any`, no import extensions) |
+| `npm test` | Vitest once; `npm run test:watch` to keep it running |
+| `npm run preview` | Serve the built app (it also proxies `/api`) |
 
-## React Compiler
+## Environment
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Copy `.env.example` to `.env` (git-ignored). `VITE_API_BASE_URL` is the API address and defaults to `/api`, which the dev server forwards to `API_PROXY_TARGET` (the backend, port 5000 by default), so the browser sees one origin. Every `VITE_` variable is visible in the browser: never put a key in one.
 
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Structure
 
 ```
-
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+src/app/          providers, routes (each route sets its title in `handle`), theme
+src/features/     auth, dashboard, jobs, applications, contributions, extraction, profile
+src/components/   ui (shadcn, generated) and shared (building blocks used by several features)
+src/layouts/      the signed-in shell, the public frame, the sidebar and user menu
+src/services/     the API client, `ApiError`, response checking
+src/lib/, hooks/, types/, test/
 ```
+
+A new signed-in page adds a route inside the shell in `src/app/routes.tsx` (with a `handle: { title }`) and, if it belongs in the sidebar, one line in `src/layouts/nav-items.ts`.
+
+## Conventions
+
+- Imports have no `.ts` or `.tsx` extension and use the `@/` alias for `src/`; files are kebab-case.
+- Every API call goes through `useQuery` or `useMutation`, so a 401 reaches the global handler that signs the user out. Responses whose wrong shape would crash a render are checked with Zod through `services/parse-response.ts`.
+- Anything that came from a user or a web page is rendered as plain text.
+- Words the interface shows live in `*-copy.ts` files next to the feature.
+- A toast reports an action the person just took; a failed page load uses `ErrorState`.
+- Light and dark themes follow the system unless the person chooses (user menu). Colours come from the tokens in `src/index.css`.
+
+## Tests
+
+Vitest with jsdom, Testing Library and MSW; the API is mocked with bodies copied from `docs/API.md`. `src/test/axe.ts` runs the axe accessibility checker on rendered pages. It checks structure, names, roles and ARIA, but **not** colour contrast (jsdom has no layout), which is checked by script and in a real browser.

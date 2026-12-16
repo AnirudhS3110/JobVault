@@ -112,3 +112,33 @@ describe('ConfirmDialog', () => {
     expect(await screen.findByText('<script>alert(1)</script>')).toBeInTheDocument()
   })
 })
+
+describe('ConfirmDialog extras', () => {
+  function Extras({ confirmDisabled }: { confirmDisabled: boolean }) {
+    return (
+      <ConfirmDialog
+        open
+        onOpenChange={() => undefined}
+        title="Choose"
+        description="Pick one."
+        confirmLabel="Go"
+        confirmDisabled={confirmDisabled}
+        onConfirm={() => undefined}
+      >
+        <p>Extra content</p>
+      </ConfirmDialog>
+    )
+  }
+
+  it('shows content between the description and the buttons', () => {
+    render(<Extras confirmDisabled={false} />)
+    expect(screen.getByText('Extra content')).toBeInTheDocument()
+    expect(screen.getByRole('alertdialog')).toContainElement(screen.getByText('Extra content'))
+  })
+
+  it('keeps only the confirm button disabled while confirmDisabled is set', () => {
+    render(<Extras confirmDisabled />)
+    expect(screen.getByRole('button', { name: 'Go' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+  })
+})

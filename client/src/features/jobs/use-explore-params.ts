@@ -8,7 +8,8 @@ export function normalizeQuery(text: string): string {
   return text.trim().slice(0, SEARCH_MAX_LENGTH).trim()
 }
 
-function parsePage(raw: string | null): number {
+/** The page number in `?page=`; anything that is not a whole number of 1 or more is page 1. */
+export function parsePage(raw: string | null): number {
   const page = Number(raw)
   return raw !== null && Number.isSafeInteger(page) && page >= 1 ? page : 1
 }

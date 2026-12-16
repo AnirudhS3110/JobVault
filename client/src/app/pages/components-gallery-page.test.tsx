@@ -18,6 +18,8 @@ describe('component gallery (development only)', () => {
     expect(screen.getAllByRole('alert')).toHaveLength(2)
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument()
     expect(screen.getByText('Unknown contributor')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Skills' })).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Added skills' })).toHaveTextContent('Node.jsMongoDB')
     expect(screen.getAllByRole('link', { name: /opens in a new tab/ })).toHaveLength(2)
   })
 })

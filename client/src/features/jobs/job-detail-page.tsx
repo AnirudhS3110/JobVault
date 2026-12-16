@@ -1,10 +1,11 @@
 import { ArrowLeft, SearchX } from 'lucide-react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { EmptyState } from '@/components/shared/empty-state'
 import { ErrorState } from '@/components/shared/error-state'
 import { PageHeader } from '@/components/shared/page-header'
 import { VisibilityBadge } from '@/components/shared/visibility-badge'
 import { Button } from '@/components/ui/button'
+import { JobOwnerActions } from '@/features/contributions/job-owner-actions'
 import { backTarget, type BackTarget } from '@/features/jobs/back-target'
 import { JobDetailSkeleton } from '@/features/jobs/job-detail-skeleton'
 import { JobFacts } from '@/features/jobs/job-facts'
@@ -39,6 +40,7 @@ export function JobDetailPage() {
   const { id = '' } = useParams()
   const job = useJob(id)
   const back = backTarget(useLocation().state)
+  const navigate = useNavigate()
 
   const notAvailable = !isJobId(id) || (job.isError && isApiError(job.error) && job.error.code === 'NOT_FOUND')
 
@@ -88,7 +90,12 @@ export function JobDetailPage() {
             {data.isOwner && <VisibilityBadge visibility={data.visibility} />}
           </span>
         }
-        actions={<SaveButton job={data} />}
+        actions={
+          <>
+            {data.isOwner && <JobOwnerActions job={data} onDeleted={() => void navigate('/contributions', { replace: true })} />}
+            <SaveButton job={data} />
+          </>
+        }
       />
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <section aria-labelledby="job-description" className="flex min-w-0 flex-col gap-5">

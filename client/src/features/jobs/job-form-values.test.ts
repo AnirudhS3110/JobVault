@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest'
+import { changedFields, dedupeSkills, emptyJobFormValues, hasChanges, toFormValues } from '@/features/jobs/job-form-values'
+import { makeJob } from '@/test/jobs-handlers'
+
+const job = makeJob({ visibility: 'PUBLIC', closingDate: '2099-01-31T00:00:00.000Z', internshipDuration: null })
+
+describe('toFormValues', () => {
+  it('fills the form from a job, with empty text for what the job lacks', () => {
+    const values = toFormValues(job)
+    expect(values).toMatchObject({ title: 'Backend Engineer', company: 'Acme', visibility: 'PUBLIC', internshipDuration: '' })
+    expect(values.closingDate).toBe('2099-01-31')
+    expect(values.skills).toEqual(['Node.js', 'MongoDB'])
+  })
+
+  it('does not share the skills array with the job', () => {
+    const values = toFormValues(job)
+    values.skills.push('Redis')
+    expect(job.skills).toEqual(['Node.js', 'MongoDB'])
+  })
+})
+
+/** What the form's check produces from the saved values: the same text, trimmed. */
+const trimmed = (values: ReturnType<typeof toFormValues>) => ({
+  ...values,
+  title: values.title.trim(),
+  salary: values.salary.trim(),
+  description: values.description.trim(),
+})
+
+describe('changedFields', () => {
+  it('is empty when nothing changed', () => {
+    const changes = changedFields(toFormValues(job), job)
+    expect(changes).toEqual({})
+    expect(hasChanges(changes)).toBe(false)
+  })
+
+  it('sends only the fields that changed', () => {
+    const changes = changedFields({ ...toFormValues(job), title: 'Staff Engineer', salary: '$120k' }, job)
+    expect(changes).toEqual({ title: 'Staff Engineer', salary: '$120k' })
+  })
+
+  it('sends null for an optional field that was emptied, and never for a required one', () => {
+    const changes = changedFields({ ...toFormValues(job), location: '', closingDate: '', description: '', applicationUrl: '' }, job)
+    expect(changes).toEqual({ location: null, closingDate: null, description: null, applicationUrl: null })
+  })
+
+  it('sends the whole skills list when it changed, without repeats', () => {
+    const changes = changedFields({ ...toFormValues(job), skills: ['Node.js', 'node.js', 'Redis'] }, job)
+    expect(changes).toEqual({ skills: ['Node.js', 'Redis'] })
+  })
+
+  it('does not send skills when only the order is the same list', () => {
+    expect(changedFields({ ...toFormValues(job), skills: ['Node.js', 'MongoDB'] }, job)).toEqual({})
+  })
+
+  it('sends a new closing date as YYYY-MM-DD', () => {
+    expect(changedFields({ ...toFormValues(job), closingDate: '2099-03-01' }, job)).toEqual({ closingDate: '2099-03-01' })
+  })
+
+  it('does not count padding spaces in the saved text as a change', () => {
+    const padded = makeJob({ title: 'Backend Engineer ', description: 'Build APIs\n ', salary: ' $100k' })
+    expect(changedFields(trimmed(toFormValues(padded)), padded)).toEqual({})
+    expect(changedFields({ ...trimmed(toFormValues(padded)), title: 'Other' }, padded)).toEqual({ title: 'Other' })
+  })
+
+  it('sends visibility only when it changed', () => {
+    expect(changedFields({ ...toFormValues(job), visibility: 'PRIVATE' }, job)).toEqual({ visibility: 'PRIVATE' })
+    expect(changedFields({ ...toFormValues(job), visibility: 'PUBLIC' }, job)).toEqual({})
+  })
+
+  it('never sends an unchosen visibility', () => {
+    expect(changedFields({ ...toFormValues(job), visibility: '' }, job)).toEqual({})
+  })
+})
+
+describe('dedupeSkills', () => {
+  it('keeps the first of each skill, ignoring letter case', () => {
+    expect(dedupeSkills(['Go', 'go', 'GO', 'Rust'])).toEqual(['Go', 'Rust'])
+  })
+})
+
+describe('emptyJobFormValues', () => {
+  it('has no visibility chosen', () => {
+    expect(emptyJobFormValues().visibility).toBe('')
+  })
+})

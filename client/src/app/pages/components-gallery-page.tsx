@@ -9,6 +9,7 @@ import { ExternalLink } from '@/components/shared/external-link'
 import { LoadingSkeleton } from '@/components/shared/loading-skeleton'
 import { PageHeader } from '@/components/shared/page-header'
 import { Pagination } from '@/components/shared/pagination'
+import { TagInput } from '@/components/shared/tag-input'
 import { StatusBadge } from '@/components/shared/status-badge'
 import { VisibilityBadge } from '@/components/shared/visibility-badge'
 import { Button } from '@/components/ui/button'
@@ -41,6 +42,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export function ComponentsGalleryPage() {
   const [page, setPage] = useState(2)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [skills, setSkills] = useState<string[]>(['Node.js', 'MongoDB'])
   const [pending, setPending] = useState(false)
 
   const confirm = () => {
@@ -148,6 +150,23 @@ export function ComponentsGalleryPage() {
           <ExternalLink href="https://careers.example.com/jobs/1">Original posting</ExternalLink>
           <ExternalLink href="https://example.com/apply" />
           <ExternalLink href="javascript:alert(1)">Not a web address, shown as text</ExternalLink>
+        </div>
+      </Section>
+
+      <Section title="Tag input">
+        <div className="flex max-w-md flex-col gap-2">
+          <label htmlFor="gallery-skills" className="text-sm font-medium">
+            Skills
+          </label>
+          <TagInput
+            id="gallery-skills"
+            listLabel="Added skills"
+            values={skills}
+            onChange={setSkills}
+            maxItems={8}
+            maxLength={20}
+            messages={{ duplicate: 'That skill is already in the list.', tooLong: 'A skill must be at most 20 characters.', tooMany: 'You can add up to 8 skills.' }}
+          />
         </div>
       </Section>
 

@@ -1,0 +1,51 @@
+import { JOB_LIMITS } from '@/features/jobs/job-limits'
+
+// The words of the job form, shared by editing (Stage 7) and adding (Stage 8).
+
+export const FIELD_LABELS = {
+  title: 'Job title',
+  company: 'Company',
+  sourceUrl: 'Original posting',
+  applicationUrl: 'Apply link',
+  location: 'Place',
+  employmentType: 'Kind of work',
+  experience: 'Experience',
+  salary: 'Salary',
+  internshipDuration: 'Internship duration',
+  closingDate: 'Closing date',
+  skills: 'Skills',
+  description: 'Description',
+  visibility: 'Who can see this job',
+} as const
+
+export const FIELD_HELP = {
+  sourceUrl: 'The address of the posting, starting with http:// or https://.',
+  applicationUrl: 'Where to apply, if it is not the posting itself. Optional.',
+  employmentType: 'For example Full-time or Contract. Optional.',
+  internshipDuration: 'For internships, for example 3 months. Optional.',
+  closingDate: 'Optional. Past dates are allowed.',
+  skills: `Up to ${JOB_LIMITS.skills}. Press Enter or comma to add one.`,
+  description: 'Plain text. Line breaks are kept.',
+} as const
+
+export const SKILLS_LIST_LABEL = 'Added skills'
+export const SECTION_BASICS = 'The posting'
+export const SECTION_DETAILS = 'Details'
+export const SECTION_ABOUT = 'About the job'
+
+export const VISIBILITY_PUBLIC_LABEL = 'Public'
+export const VISIBILITY_PUBLIC_HELP = 'Everyone signed in can find it in Explore and save it.'
+export const VISIBILITY_PRIVATE_LABEL = 'Private'
+export const VISIBILITY_PRIVATE_HELP = 'Only you can see it. People who already track it will see that you hid it.'
+
+export const requiredMessage = (label: string) => `${label} is required`
+export const tooLongMessage = (label: string, max: number) => `${label} must be at most ${max} characters`
+export const URL_INVALID = 'Enter a web address that starts with http:// or https://, without a user name or password.'
+export const DATE_INVALID = 'Enter a real date.'
+export const VISIBILITY_REQUIRED = 'Choose who can see this job.'
+export const skillTooLong = `A skill must be at most ${JOB_LIMITS.skill} characters.`
+export const SKILL_DUPLICATE = 'That skill is already in the list.'
+export const tooManySkills = `You can add up to ${JOB_LIMITS.skills} skills.`
+
+export const characterCounter = (used: number, max: number) => `${used} / ${max}`
+export const CLEAR_DATE = 'Clear date'

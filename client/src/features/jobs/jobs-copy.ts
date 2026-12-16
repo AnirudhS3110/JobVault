@@ -35,6 +35,7 @@ export const UNSAVE_CONFIRM_ACTION = 'Remove from tracker'
 
 export const BACK_TO_EXPLORE = 'Back to Explore'
 export const BACK_TO_TRACKER = 'Back to Tracker'
+export const BACK_TO_CONTRIBUTIONS = 'Back to My contributions'
 export const LOADING_JOB_LABEL = 'Loading the job'
 export const LOAD_JOB_ERROR_TITLE = "Couldn't load this job"
 export const NOT_AVAILABLE_TITLE = "This job isn't available"

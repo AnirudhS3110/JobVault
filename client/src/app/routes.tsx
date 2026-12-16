@@ -4,6 +4,8 @@ import { TrackerPage } from '@/features/applications/tracker-page'
 import { LoginPage } from '@/features/auth/login-page'
 import { ProtectedRoute, PublicOnlyRoute } from '@/features/auth/route-guards'
 import { DashboardPage } from '@/features/dashboard/dashboard-page'
+import { ContributionsPage } from '@/features/contributions/contributions-page'
+import { EditJobPage } from '@/features/contributions/edit-job-page'
 import { ExplorePage } from '@/features/jobs/explore-page'
 import { JobDetailPage } from '@/features/jobs/job-detail-page'
 import { AppShell } from '@/layouts/app-shell'
@@ -46,6 +48,8 @@ export const routes: RouteObject[] = [
               { path: 'explore', element: <ExplorePage /> },
               { path: 'jobs/:id', element: <JobDetailPage /> },
               { path: 'tracker', element: <TrackerPage /> },
+              { path: 'contributions', element: <ContributionsPage /> },
+              { path: 'contributions/:id/edit', element: <EditJobPage /> },
               ...developmentRoutes,
             ],
           },

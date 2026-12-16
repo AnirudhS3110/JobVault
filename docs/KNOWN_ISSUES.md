@@ -281,6 +281,16 @@ Limitations and unverified assumptions (`docs/DECISIONS.md` section J). Items th
 - **The OneDrive copy still cannot run the tests or the build in place** (15 of 31 files failed at the start of this session, section 2.1).
 - **Bundle** 828 kB (Vite warns above 500 kB); code splitting is Stage 9.
 
+### Frontend Stage 7 (My Contributions, 2026-12-16)
+
+- **Not verified:** the real backend and Atlas (PATCH and DELETE answer from a fake and a stub that follow `docs/API.md` and the server source read once); what other accounts see after a job is hidden or deleted (simulated); screen readers; other browsers; real devices; very long lists.
+- **No counts on the filter and no count of people who track a job:** the API gives only the total of the current filter and no tracker headcount, so the page claims neither.
+- **Saves are not optimistic** (the person has just confirmed and the answer may be a refusal); the list reloads after each change.
+- **Delete cannot be undone:** removal and "fake or misleading" are permanent for the creator ("Make private instead" is offered in the same dialog). There is no restore in V1.
+- **The shared form was built for editing first:** a new form starts with no visibility chosen (Stage 8 relies on this); `lib/calendar-date` duplicates Stage 6's `isRealDate` and `toDateInput` (a later cleanup could point them at one place).
+- **The OneDrive copy still cannot run the tests or the build in place** (38 of 38 files failed at the start of this stage, section 2.1).
+- **Bundle** 882 kB (Vite warns above 500 kB); code splitting is Stage 9.
+
 ## 5. Pending configuration (needs the user)
 
 None of this exists in the repository or has been done by the assistant. (Corrected 2026-12-16: `server/.env` **does** exist on the user's machine, git-ignored, created by the user; the assistant has never read it, so whether it holds working values is unknown.)
